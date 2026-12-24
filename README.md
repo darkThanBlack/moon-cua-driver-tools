@@ -17,12 +17,16 @@ core/      通用层（与具体 App 无关）
   driver.py    cua-driver CLI 封装（list_windows/bring_to_front/get_window_state/click/hotkey/press_key）
   ocr.py       调用 tools/ocr（macOS Vision 离线 OCR）
   clipboard.py pbpaste/pbcopy
+  paths.py     运行时目录（环境变量可覆盖）
 wechat/    微信适配层
   config.py    微信窗口/弹层几何常量 + 等待时序
   find_chat.py 微信寻人：搜索→弹层 OCR→section 校验→点首行→标题校验
+  watch_messages.py 轮询通知中心数据库，输出并落盘新消息事件
 tools/     ocr.swift / ocr（编译好的 macOS Vision OCR）
 measure/   测量结果（RESULTS.md）
-runs/      每次脚本运行的 run.json（已 gitignore 内容产物）
+tmp/       临时文件/截图（CUA_TMP_DIR，已 gitignore）
+runs/      每次运行的 find_*.json / send_*.json（CUA_RUNS_DIR，已 gitignore）
+messages/  收到的消息事件记录（CUA_MESSAGES_DIR，已 gitignore）
 ```
 
 > 为什么不是 `os/`：Python 里 `os` 是标准库，顶层包命名 `os` 会遮蔽标准库导致崩溃，故用 `core/`。
@@ -74,6 +78,88 @@ runs/      每次脚本运行的 run.json（已 gitignore 内容产物）
 - 标题校验（包括搜索路径成功后）统一只用 `TITLE_CROP` 裁剪 OCR，不再整窗 OCR。
 - **必须保留 `current_chat` 预检**：实测把当前已选中的侧栏行再点一次（尤其在 `bring_to_front` 之后）会让微信聊天区变空并退回无会话态，随后只能走搜索，耗时从 ~0.7–1.1s 变成 ~5.5s。去掉标题预检时这也让 visible_list 目标多一次点击但少一次 OCR，实测 1.9–2.0s，收益不足以抵消当前聊天退化。
 - 标题与侧栏两次裁剪 OCR **串行执行**：实测并行会争抢 Vision 资源，同屏双任务总耗时只省约 85–160ms，但单次 OCR 变慢 40–70%，`current_chat` 反而从 ~1.1s 涨到 ~1.2–1.5s，端到端无净收益，已回退。
+
+
+
+## 环境变量（运行时目录随时可改）
+
+| 变量 | 默认值 | 用途 |
+|---|---|---|
+| `CUA_TMP_DIR` | `<repo>/tmp` | 临时目录：`find_chat` 的截图/OCR 暂存目录（`wechat_find_*`）、`send_message` 发送前定位截图 |
+| `CUA_RUNS_DIR` | `<repo>/runs` | 每次运行的元数据 JSON：`find_*.json` / `send_*.json` |
+| `CUA_MESSAGES_DIR` | `<repo>/messages` | 收到的消息事件记录：总表 `events.jsonl` + 按 chatname 分文件 `chats/<chat>.jsonl` |
+
+所有目录都支持 `~` 展开，不存在时自动创建；示例：
+
+```bash
+export CUA_TMP_DIR="$HOME/.cache/cua/tmp"
+export CUA_RUNS_DIR="$HOME/.cache/cua/runs"
+export CUA_MESSAGES_DIR="$HOME/.local/share/cua/messages"
+cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 7
+```
+
+## 收到的消息记录格式
+
+每发现一条新的微信通知记录，`watch_messages.py` 追加写两处（JSON Lines，一行一条，append-only）：
+
+```
+$CUA_MESSAGES_DIR/events.jsonl               # 全部聊天
+$CUA_MESSAGES_DIR/chats/<safe chatname>.jsonl # 按 chatname 分文件
+```
+
+`<safe chatname>` 只保留 `A-Za-z0-9_.@-`，其余字符替换为 `_`（例如群 `123@chatroom` 会保留 `@`）。
+
+单行格式：
+
+```json
+{"rec_id":22305,"timestamp":1798104634.875,"time":"2026-12-24 17:30:34","chatname":"wxid_xxx","unique_id":"wxid_xxx_1798104634_1","body":"hhh"}
+```
+
+字段说明：
+
+- `rec_id`：通知库 `record.rec_id`，单调递增，可当游标/去重
+- `timestamp` / `time`：通知入库时间（`delivered_date`，已转 Unix 秒与本地时间）
+- `chatname`：单聊是 wxid；群聊是 `<id>@chatroom`；系统通知是 `notifymessage`
+- `unique_id`：微信通知唯一 id，建议用于自动回复去重/幂等
+- `body`：通知正文；目前多数时候是真实预览文本，但部分设置/场景下会是通用占位「你收到了一条消息」，完整上下文仍要从聊天窗口 OCR 获取
+
+## 监听微信新消息（通知中心数据库）
+
+数据源：
+
+```
+~/Library/Group Containers/group.com.apple.usernoted/db2/db
+```
+
+- 只读连接 `sqlite3 file:<db>?mode=ro`，查 `record r JOIN app a ON r.app_id=a.app_id WHERE lower(a.identifier)='com.tencent.xinwechat' AND r.rec_id > ? ORDER BY r.rec_id ASC`。
+- `record.data` 是二进制 plist，解 `req.body` 和 `req.usda`（`NSKeyedArchiver` plist，可取 `chatname` / `unique_id`）。
+- 启动时以当前 `MAX(rec_id)` 为基线，仅输出之后的新记录，避免回放历史消息；`--interval` 默认 7 秒，建议 5–10 秒即可。
+- 有新事件才往 stdout 打印一行 JSON（无事件时静默，不产生 OCR/键鼠操作）。可用 Claude Code 的 `Monitor` 监听 stdout，每行事件会唤醒 agent；也可由 launchd 常驻。
+- 系统会清理通知记录（实测微信历史记录会整批消失），因此通知库只适合当**实时事件源**，不是历史存储；历史对话请依赖 `$CUA_MESSAGES_DIR` 落盘或聊天窗口 OCR。
+- 通知里拿不到显示名：`chatname` 是 wxid/群 id，需要白名单映射（wxid → 备注名/显示名）或 UI 反查；手动搜索框可以搜索 wxid，但 `find_chat` 的弹层匹配按首行显示名做，自动回复建议用映射后的显示名调用 `find_chat`。
+
+### 自动回复参考链路（调试期）
+
+```
+watch_messages.py (stdout JSON)
+  → 过滤白名单（chatname）
+  → find_chat(显示名) 打开聊天（结束后恢复原前台 App）
+  → 截图主窗口 + 裁剪 OCR 读出当前对话上下文
+  → archive_style / archive_turns 查说话风格与历史 few-shot
+  → 生成短回复 → send_message 发送
+```
+
+## 开发中踩过的坑
+
+- **微信 4.x 的 AX 树基本为空**：只能截图 + macOS Vision OCR + 坐标；OCR 工具在 `tools/ocr.swift` / `tools/ocr`。
+- **搜索结果弹层是独立 layer-3 window**：`list_windows app:"微信"` 会漏，必须按 pid 列全部窗口；点击 layer-3 弹层用 `delivery_mode:"background"`，foreground 会报 `foreground_unavailable`。
+- **群聊标题带成员数后缀**（如 `群名（6）`）：标题比较前用 `norm_title` 去掉尾部括号数字。
+- **窗口尺寸会变**：不再死锁 1140×855，只校验最小尺寸（760×560）；标题/侧栏裁剪、输入框坐标按当前 bounds 动态计算；发送按钮通过底部裁剪 OCR 定位「发送」。
+- **右侧联系详情面板会吞掉第一次点击**：面板展开时第一次点输入框可能只是收起面板，文字未粘入、发送按钮置灰；发送前 OCR 定位「发送」能避免点错位置，但调试时要确认输入框确实聚焦。
+- **不要点击当前已选中的侧栏行**：`bring_to_front` 后再点当前聊天行会让聊天区进入空白无会话态，随后只能回退搜索且耗时暴涨；因此快速路径必须保留 `current_chat` 标题预检（标题裁剪 OCR 命中直接返回、不点击）。
+- **并行标题/侧栏 OCR 不划算**：两个 Vision 子进程会互相争抢，单次 OCR 变慢 40–70%，端到端 `current_chat` 反而变慢；保持串行。
+- **发送前临时截图清理**：曾把 `send_before_click.png` 留在 `runs/`，现已改为 OCR 完立即删除；临时/运行目录也可通过 `CUA_TMP_DIR` / `CUA_RUNS_DIR` 外置。
+- **通知正文可能只是占位**：`body` 有时是「你收到了一条消息」，不能假定一定含真实内容；`chatname` 是 wxid 不是备注名。
 
 ## 实测耗时（2026-12-24，脚本单步）
 

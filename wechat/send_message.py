@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core import clipboard, driver, ocr  # noqa: E402
+from core import clipboard, driver, ocr, paths  # noqa: E402
 from wechat import config  # noqa: E402
 from wechat.find_chat import find_chat  # noqa: E402
 
@@ -155,8 +155,7 @@ def main():
     res = send_message(args.name, args.text, dry_run=args.dry_run, evidence=args.evidence)
     out = json.dumps(res, ensure_ascii=False, indent=2)
     print(out)
-    runs = ROOT / "runs"
-    runs.mkdir(exist_ok=True)
+    runs = paths.runs_dir()
     (runs / f"send_{int(time.time()*1000)}.json").write_text(out, encoding="utf-8")
     sys.exit(0 if res.get("ok") else 1)
 

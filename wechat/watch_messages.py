@@ -11,6 +11,11 @@ import sys
 import time
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from core import paths  # noqa: E402
+
 DB_PATH = os.path.expanduser("~/Library/Group Containers/group.com.apple.usernoted/db2/db")
 APPLE_EPOCH_OFFSET = 978307200
 
@@ -61,6 +66,19 @@ def _query_new(con, after_id):
     ).fetchall()
 
 
+
+def _persist_event(ev):
+    """追加写入总表 events.jsonl 与该 chatname 的分文件 chats/<chat>.jsonl。"""
+    line = json.dumps(ev, ensure_ascii=False) + "\n"
+    for p in paths.messages_paths(ev.get("chatname")):
+        if p is None:
+            continue
+        with p.open("a", encoding="utf-8") as f:
+            f.write(line)
+            f.flush()
+
+
+
 def _connect():
     return sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=3)
 
@@ -102,6 +120,10 @@ def main():
                     "unique_id": usda.get("unique_id") or usda.get("uniqueId"),
                     "body": req.get("body"),
                 }
+                try:
+                    _persist_event(ev)
+                except Exception as pe:
+                    print(f"watch persist error: {pe}", file=sys.stderr, flush=True)
                 print(json.dumps(ev, ensure_ascii=False), flush=True)
         except sqlite3.OperationalError as e:
             print(f"watch db error: {e}", file=sys.stderr, flush=True)

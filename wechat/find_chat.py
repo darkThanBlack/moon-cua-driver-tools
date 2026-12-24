@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core import clipboard, driver, ocr  # noqa: E402
+from core import clipboard, driver, ocr, paths  # noqa: E402
 from wechat import config  # noqa: E402
 
 
@@ -37,7 +37,7 @@ class Run:
         self.evidence = evidence
         self.timings = {}
         self.t0 = time.time()
-        self.tmp = Path(tempfile.mkdtemp(prefix="wechat_find_", dir=str(ROOT / "runs")))
+        self.tmp = Path(tempfile.mkdtemp(prefix="wechat_find_", dir=str(paths.tmp_dir())))
         self.steps = []
 
     def ms(self, key, started):
@@ -435,8 +435,7 @@ def main():
     res, run = find_chat(args.name, evidence=args.evidence, allow_fast=not args.no_fast)
     out = json.dumps(res, ensure_ascii=False, indent=2)
     print(out)
-    runs = ROOT / "runs"
-    runs.mkdir(exist_ok=True)
+    runs = paths.runs_dir()
     (runs / f"find_{int(time.time()*1000)}.json").write_text(out, encoding="utf-8")
     sys.exit(0 if res.get("ok") else 1)
 
