@@ -1,0 +1,115 @@
+"""微信发送消息：复用 find_chat 寻人+打开，清空输入框、粘贴文本、点击发送。
+
+按约定：发送后不做验证/重试，是否发出、是否需要重试由 agent 看结果决定。
+加 --dry-run 只清空+粘贴，不点发送。
+"""
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from core import clipboard, driver  # noqa: E402
+from wechat import config  # noqa: E402
+from wechat.find_chat import find_chat  # noqa: E402
+
+
+def send_message(name, text, dry_run=False, evidence=False):
+    started = time.time()
+    result = {"ok": False, "target": name, "dry_run": bool(dry_run), "dispatched": False,
+              "timings": {}}
+
+    # 1. 寻人 + 打开 + 标题校验（复用独立流程）
+    t = time.time()
+    find_res, _find_run = find_chat(name, evidence=evidence)
+    result["timings"]["find_chat"] = round((time.time() - t) * 1000)
+    if not find_res.get("ok"):
+        result["error"] = f"find_chat_failed:{find_res.get('error')}"
+        result["find"] = {k: find_res.get(k) for k in ("error", "sections", "chosen_section",
+                                                         "observed_title", "title_matched")}
+        return result
+    result["find"] = {"section": find_res.get("chosen_section"),
+                      "title_matched": find_res.get("title_matched", False)}
+
+    main = find_res.get("main") or {}
+    pid = main.get("pid")
+    window_id = main.get("window_id")
+    if not pid or not window_id:
+        result["error"] = "main_window_unknown"
+        return result
+    session = f"wechat_send_{os.getpid()}"
+
+    clip_backup = clipboard.get_text()
+    try:
+        t = time.time()
+        b = driver.bring_to_front(pid, window_id)
+        eff = (b.get("exact_window_effect") or {})
+        result["timings"]["bring_to_front"] = round((time.time() - t) * 1000)
+        if not (eff.get("focused") and eff.get("unobstructed")):
+            result["error"] = "window_not_ready"
+            return result
+
+        # 建立该 session 的截图上下文
+        t = time.time()
+        driver.get_window_state(pid, window_id, session)
+        result["timings"]["read_main"] = round((time.time() - t) * 1000)
+
+        # 2. 聚焦输入框并清空一次
+        t = time.time()
+        driver.click(pid, window_id, *config.INPUT_BOX_POINT, session, "foreground")
+        driver.hotkey(pid, window_id, ["cmd", "a"], session, "foreground")
+        driver.press_key(pid, window_id, "delete", session, "foreground")
+        result["timings"]["clear_input"] = round((time.time() - t) * 1000)
+
+        # 3. 剪贴板粘贴文本
+        t = time.time()
+        clipboard.set_text(text)
+        driver.hotkey(pid, window_id, ["cmd", "v"], session, "foreground")
+        result["timings"]["paste_text"] = round((time.time() - t) * 1000)
+
+        if dry_run:
+            result["ok"] = True
+            result["dispatched"] = False
+            return result
+
+        # 4. 点击「发送」；之后不验证、不重试（交给 agent）
+        t = time.time()
+        driver.click(pid, window_id, *config.SEND_BUTTON_POINT, session, "foreground")
+        result["timings"]["click_send"] = round((time.time() - t) * 1000)
+        result["ok"] = True
+        result["dispatched"] = True
+        return result
+    except Exception as e:
+        result["error"] = f"driver_error:{e}"
+        return result
+    finally:
+        try:
+            clipboard.set_text(clip_backup)
+        except Exception:
+            pass
+        result["total_ms"] = round((time.time() - started) * 1000)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--text", required=True)
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--evidence", action="store_true")
+    args = ap.parse_args()
+    res = send_message(args.name, args.text, dry_run=args.dry_run, evidence=args.evidence)
+    out = json.dumps(res, ensure_ascii=False, indent=2)
+    print(out)
+    runs = ROOT / "runs"
+    runs.mkdir(exist_ok=True)
+    (runs / f"send_{int(time.time()*1000)}.json").write_text(out, encoding="utf-8")
+    sys.exit(0 if res.get("ok") else 1)
+
+
+if __name__ == "__main__":
+    main()
