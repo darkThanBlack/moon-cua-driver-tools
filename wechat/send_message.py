@@ -85,6 +85,7 @@ def _send_message_impl(name, text, dry_run=False, evidence=False):
         # 4. 点击「发送」；之后不验证、不重试（交给 agent）
         t = time.time()
         send_pt = config.send_button_point(bw, bh)
+        png = None
         try:
             time.sleep(0.2)
             st = driver.get_window_state(pid, window_id, session)
@@ -101,6 +102,12 @@ def _send_message_impl(name, text, dry_run=False, evidence=False):
                 send_pt = (round(crop[0] + float(hit["cx"])), round(crop[1] + float(hit["cy"])))
         except Exception:
             pass
+        finally:
+            if png is not None:
+                try:
+                    png.unlink(missing_ok=True)
+                except Exception:
+                    pass
         driver.click(pid, window_id, *send_pt, session, "foreground")
         result["send_point"] = list(send_pt)
         result["timings"]["click_send"] = round((time.time() - t) * 1000)
