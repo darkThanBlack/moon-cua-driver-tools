@@ -68,14 +68,11 @@ def _query_new(con, after_id):
 
 
 def _persist_event(ev):
-    """追加写入总表 events.jsonl 与该 chatname 的分文件 chats/<chat>.jsonl。"""
-    line = json.dumps(ev, ensure_ascii=False) + "\n"
-    for p in paths.messages_paths(ev.get("chatname")):
-        if p is None:
-            continue
-        with p.open("a", encoding="utf-8") as f:
-            f.write(line)
-            f.flush()
+    """只追加最小事件（wxid + timestamp）到 events.jsonl；真实文本等 OCR 后再落盘。"""
+    p = paths.messages_dir() / "events.jsonl"
+    with p.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+        f.flush()
 
 
 
@@ -113,12 +110,8 @@ def main():
                 req = o.get("req", {}) if isinstance(o, dict) else {}
                 usda = _decode_archive_dict(req.get("usda", b""))
                 ev = {
-                    "rec_id": int(rid),
+                    "wxid": usda.get("chatname") or usda.get("chatName"),
                     "timestamp": (float(dd) + APPLE_EPOCH_OFFSET) if dd else None,
-                    "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(dd) + APPLE_EPOCH_OFFSET)) if dd else None,
-                    "chatname": usda.get("chatname") or usda.get("chatName"),
-                    "unique_id": usda.get("unique_id") or usda.get("uniqueId"),
-                    "body": req.get("body"),
                 }
                 try:
                     _persist_event(ev)

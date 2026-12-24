@@ -87,7 +87,7 @@ messages/  收到的消息事件记录（CUA_MESSAGES_DIR，已 gitignore）
 |---|---|---|
 | `CUA_TMP_DIR` | `<repo>/tmp` | 临时目录：`find_chat` 的截图/OCR 暂存目录（`wechat_find_*`）、`send_message` 发送前定位截图 |
 | `CUA_RUNS_DIR` | `<repo>/runs` | 每次运行的元数据 JSON：`find_*.json` / `send_*.json` |
-| `CUA_MESSAGES_DIR` | `<repo>/messages` | 收到的消息事件记录：总表 `events.jsonl` + 按 chatname 分文件 `chats/<chat>.jsonl` |
+| `CUA_MESSAGES_DIR` | `<repo>/messages` | 收到的消息记录：`events.jsonl`（最小事件）、`messages.jsonl` 与 `chats/<wxid>.jsonl`（OCR 后真实文本） |
 
 所有目录都支持 `~` 展开，不存在时自动创建；示例：
 
@@ -98,30 +98,51 @@ export CUA_MESSAGES_DIR="$HOME/.local/share/cua/messages"
 cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 7
 ```
 
-## 收到的消息记录格式
+## 消息记录：两阶段落盘
 
-每发现一条新的微信通知记录，`watch_messages.py` 追加写两处（JSON Lines，一行一条，append-only）：
+### 阶段 1：监听事件（只有 wxid + timestamp）
+
+`watch_messages.py` 只输出并追加写最小事件，不保存通知正文：
 
 ```
-$CUA_MESSAGES_DIR/events.jsonl               # 全部聊天
-$CUA_MESSAGES_DIR/chats/<safe chatname>.jsonl # 按 chatname 分文件
+$CUA_MESSAGES_DIR/events.jsonl
 ```
 
-`<safe chatname>` 只保留 `A-Za-z0-9_.@-`，其余字符替换为 `_`（例如群 `123@chatroom` 会保留 `@`）。
+每行：
+
+```json
+{"wxid":"wxid_xxx","timestamp":1798104634.875}
+```
+
+- `wxid`：来自通知的 `chatname`（单聊 wxid、群聊 `<id>@chatroom`，系统通知 `notifymessage`）
+- `timestamp`：通知入库时间（Unix 秒，`delivered_date + 978307200`）
+- `rec_id` 仅在进程内用作游标，不输出、不落盘
+- 不再依赖通知预览文本（它可能只是占位「你收到了一条消息」）
+
+### 阶段 2：OCR 后关联真实消息文本
+
+收到事件、打开聊天并 OCR 读出最新消息后，调用脚本落盘：
+
+```bash
+python3 -m wechat.record_message \
+  --wxid "wxid_xxx" --timestamp 1798104634.875 --text "对方真实消息文本"
+```
+
+写入（JSON Lines，append-only，按 wxid+timestamp 幂等去重）：
+
+```
+$CUA_MESSAGES_DIR/messages.jsonl                 # 全部已核实消息
+$CUA_MESSAGES_DIR/chats/<safe wxid>.jsonl        # 按 wxid 分文件
+```
 
 单行格式：
 
 ```json
-{"rec_id":22305,"timestamp":1798104634.875,"time":"2026-12-24 17:30:34","chatname":"wxid_xxx","unique_id":"wxid_xxx_1798104634_1","body":"hhh"}
+{"wxid":"wxid_xxx","timestamp":1798104634.875,"text":"真实消息文本"}
 ```
 
-字段说明：
-
-- `rec_id`：通知库 `record.rec_id`，单调递增，可当游标/去重
-- `timestamp` / `time`：通知入库时间（`delivered_date`，已转 Unix 秒与本地时间）
-- `chatname`：单聊是 wxid；群聊是 `<id>@chatroom`；系统通知是 `notifymessage`
-- `unique_id`：微信通知唯一 id，建议用于自动回复去重/幂等
-- `body`：通知正文；目前多数时候是真实预览文本，但部分设置/场景下会是通用占位「你收到了一条消息」，完整上下文仍要从聊天窗口 OCR 获取
+- 发送出去的内容目前不记录；
+- `<safe wxid>` 只保留 `A-Za-z0-9_.@-`，其余字符替换为 `_`。
 
 ## 监听微信新消息（通知中心数据库）
 
@@ -144,9 +165,10 @@ $CUA_MESSAGES_DIR/chats/<safe chatname>.jsonl # 按 chatname 分文件
 watch_messages.py (stdout JSON)
   → 过滤白名单（chatname）
   → find_chat(显示名) 打开聊天（结束后恢复原前台 App）
-  → 截图主窗口 + 裁剪 OCR 读出当前对话上下文
+  → 截图主窗口 + 裁剪 OCR 读出当前对话上下文与真实新消息
+  → python3 -m wechat.record_message --wxid ... --timestamp ... --text "真实消息"
   → archive_style / archive_turns 查说话风格与历史 few-shot
-  → 生成短回复 → send_message 发送
+  → 生成短回复 → send_message 发送（发送内容不落盘）
 ```
 
 ## 开发中踩过的坑
