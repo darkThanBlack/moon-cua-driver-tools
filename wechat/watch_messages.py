@@ -82,53 +82,83 @@ def _connect():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--interval", type=float, default=7.0)
+    ap.add_argument("--interval", type=float, default=2.0)
+    ap.add_argument("--merge-window", type=float, default=1.0)
     args = ap.parse_args()
 
     con = None
     last_id = None
+    pending = []
+    last_event_at = None
+    next_poll = time.time()
     try:
         con = _connect()
         last_id = _query_max(con)
-        print(f"watch ready baseline={last_id} interval={args.interval}s", file=sys.stderr, flush=True)
+        print(f"watch ready baseline={last_id} interval={args.interval}s merge_window={args.merge_window}s",
+              file=sys.stderr, flush=True)
     except Exception as e:
         print(f"watch init error: {e}", file=sys.stderr, flush=True)
 
+    def flush_pending():
+        nonlocal pending, last_event_at
+        if not pending:
+            return
+        # 一次性连续输出，Monitor 会把 200ms 内的多行合成一条通知
+        for ev in pending:
+            print(json.dumps(ev, ensure_ascii=False), flush=True)
+        pending = []
+        last_event_at = None
+
     while True:
-        try:
-            if con is None:
-                con = _connect()
-                if last_id is None:
-                    last_id = _query_max(con)
-            rows = _query_new(con, last_id or 0)
-            for rid, blob, dd in rows:
-                last_id = max(last_id or 0, int(rid))
-                try:
-                    o = plistlib.loads(blob)
-                except Exception:
-                    continue
-                req = o.get("req", {}) if isinstance(o, dict) else {}
-                usda = _decode_archive_dict(req.get("usda", b""))
-                ev = {
-                    "wxid": usda.get("chatname") or usda.get("chatName"),
-                    "timestamp": (float(dd) + APPLE_EPOCH_OFFSET) if dd else None,
-                }
-                try:
-                    _persist_event(ev)
-                except Exception as pe:
-                    print(f"watch persist error: {pe}", file=sys.stderr, flush=True)
-                print(json.dumps(ev, ensure_ascii=False), flush=True)
-        except sqlite3.OperationalError as e:
-            print(f"watch db error: {e}", file=sys.stderr, flush=True)
+        now = time.time()
+        if pending and (args.merge_window <= 0 or now - last_event_at >= args.merge_window):
+            flush_pending()
+
+        if now >= next_poll:
             try:
-                if con:
-                    con.close()
-            except Exception:
-                pass
-            con = None
-        except Exception as e:
-            print(f"watch error: {e}", file=sys.stderr, flush=True)
-        time.sleep(max(0.2, args.interval))
+                if con is None:
+                    con = _connect()
+                    if last_id is None:
+                        last_id = _query_max(con)
+                rows = _query_new(con, last_id or 0)
+                for rid, blob, dd in rows:
+                    last_id = max(last_id or 0, int(rid))
+                    try:
+                        o = plistlib.loads(blob)
+                    except Exception:
+                        continue
+                    req = o.get("req", {}) if isinstance(o, dict) else {}
+                    usda = _decode_archive_dict(req.get("usda", b""))
+                    ev = {
+                        "wxid": usda.get("chatname") or usda.get("chatName"),
+                        "timestamp": (float(dd) + APPLE_EPOCH_OFFSET) if dd else None,
+                    }
+                    try:
+                        _persist_event(ev)
+                    except Exception as pe:
+                        print(f"watch persist error: {pe}", file=sys.stderr, flush=True)
+                    pending.append(ev)
+                    last_event_at = time.time()
+            except sqlite3.OperationalError as e:
+                print(f"watch db error: {e}", file=sys.stderr, flush=True)
+                try:
+                    if con:
+                        con.close()
+                except Exception:
+                    pass
+                con = None
+            except Exception as e:
+                print(f"watch error: {e}", file=sys.stderr, flush=True)
+            finally:
+                next_poll = time.time() + max(0.2, args.interval)
+
+        now = time.time()
+        if pending and args.merge_window > 0:
+            sleep_for = max(0.05, (last_event_at + args.merge_window) - now)
+            sleep_for = min(sleep_for, max(0.05, next_poll - now))
+        else:
+            sleep_for = max(0.2, next_poll - now)
+        time.sleep(max(0.05, sleep_for))
 
 
 if __name__ == "__main__":

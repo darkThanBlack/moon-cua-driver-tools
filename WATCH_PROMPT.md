@@ -5,13 +5,13 @@
 
 ## 启动监听
 
-使用 Claude Code 的 `Monitor` 工具启动常驻监听（每 7 秒轮询一次通知中心数据库）：
+使用 Claude Code 的 `Monitor` 工具启动常驻监听（每 2 秒轮询一次通知中心数据库）：
 
 ```bash
-cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 7
+cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 ```
 
-- `description` 写成：`WeChat new-message watcher (7s poll)`
+- `description` 写成：`WeChat new-message watcher (2s poll)`
 - `persistent: true`
 - 正常情况下有事件才会往 stdout 打印一行 JSON；无事件时保持静默
 - 启动/重启时脚本会以当前最新通知记录为基线，不重放历史消息
