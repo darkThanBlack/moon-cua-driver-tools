@@ -86,3 +86,66 @@ def type_text(pid, window_id, text, session, delivery_mode="foreground"):
         "pid": pid, "window_id": window_id, "text": text,
         "session": session, "delivery_mode": delivery_mode,
     })
+
+
+def active_app():
+    """当前正在前台操作的应用（list_apps 的 active 标记）。"""
+    try:
+        data = call("list_apps", {})
+    except Exception:
+        return None
+    for a in data.get("apps", []):
+        if a.get("active"):
+            return {
+                "name": a.get("name"),
+                "bundle_id": a.get("bundle_id"),
+                "pid": a.get("pid"),
+            }
+    return None
+
+
+def is_wechat_app(app):
+    if not app:
+        return False
+    name = (app.get("name") or "").lower()
+    bid = (app.get("bundle_id") or "").lower()
+    return ("xinwechat" in bid) or name in ("微信", "wechat")
+
+
+def restore_app(previous, expected_current_pid=None):
+    """把焦点切回脚本开始前用户正在操作的应用。
+
+    expected_current_pid 给定时，仅当当前前台仍是该进程（通常是微信）才恢复，
+    避免用户脚本运行期间自己切走后又把它抢回旧应用。
+    """
+    if not previous or not previous.get("pid"):
+        return {"ok": False, "reason": "no_previous_app"}
+    pid = previous.get("pid")
+    cur = active_app()
+    if cur and cur.get("pid") == pid:
+        return {"ok": True, "skipped": "already_active"}
+    if expected_current_pid is not None and cur and cur.get("pid") != expected_current_pid:
+        return {"ok": False, "reason": "user_changed_app", "current": cur}
+    wins = list_windows(pid=pid)
+    cands = [w for w in wins if w.get("is_on_screen") and w.get("layer", 0) == 0
+             and w.get("bounds", {}).get("width", 0) > 0]
+    if cands:
+        cands.sort(key=lambda w: w["bounds"]["width"] * w["bounds"]["height"], reverse=True)
+        try:
+            b = bring_to_front(pid, cands[0]["window_id"])
+            eff = (b.get("exact_window_effect") or {})
+            return {"ok": bool(eff.get("focused")), "via": "bring_to_front",
+                    "window_id": cands[0]["window_id"]}
+        except Exception as e:
+            err = str(e)
+    else:
+        err = "no_window"
+    # 没有可激活的普通窗口时退回 open -b
+    try:
+        bid = previous.get("bundle_id")
+        if bid:
+            subprocess.run(["open", "-b", bid], capture_output=True, timeout=10)
+            return {"ok": True, "via": "open"}
+    except Exception as e:
+        err = f"{err}; {e}"
+    return {"ok": False, "reason": err}

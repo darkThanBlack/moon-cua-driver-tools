@@ -19,14 +19,14 @@ from wechat import config  # noqa: E402
 from wechat.find_chat import find_chat  # noqa: E402
 
 
-def send_message(name, text, dry_run=False, evidence=False):
+def _send_message_impl(name, text, dry_run=False, evidence=False):
     started = time.time()
     result = {"ok": False, "target": name, "dry_run": bool(dry_run), "dispatched": False,
               "timings": {}}
 
     # 1. 寻人 + 打开 + 标题校验（复用独立流程）
     t = time.time()
-    find_res, _find_run = find_chat(name, evidence=evidence)
+    find_res, _find_run = find_chat(name, evidence=evidence, restore_frontmost=False)
     result["timings"]["find_chat"] = round((time.time() - t) * 1000)
     if not find_res.get("ok"):
         result["error"] = f"find_chat_failed:{find_res.get('error')}"
@@ -42,6 +42,7 @@ def send_message(name, text, dry_run=False, evidence=False):
     if not pid or not window_id:
         result["error"] = "main_window_unknown"
         return result
+    result["main"] = main
     session = f"wechat_send_{os.getpid()}"
 
     clip_backup = clipboard.get_text()
@@ -93,6 +94,26 @@ def send_message(name, text, dry_run=False, evidence=False):
         except Exception:
             pass
         result["total_ms"] = round((time.time() - started) * 1000)
+
+
+
+def send_message(name, text, dry_run=False, evidence=False):
+    previous = driver.active_app()
+    result = None
+    try:
+        result = _send_message_impl(name, text, dry_run=dry_run, evidence=evidence)
+        return result
+    finally:
+        if previous is None:
+            restore_info = {"ok": False, "reason": "no_previous_app"}
+        elif driver.is_wechat_app(previous):
+            restore_info = {"ok": True, "skipped": "previous_is_wechat"}
+        else:
+            wechat_pid = ((result or {}).get("main") or {}).get("pid")
+            restore_info = driver.restore_app(previous, expected_current_pid=wechat_pid)
+        if result is not None:
+            result["front_before"] = previous
+            result["restore"] = restore_info
 
 
 def main():

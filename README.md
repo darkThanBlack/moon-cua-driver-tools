@@ -35,6 +35,7 @@ runs/      每次脚本运行的 run.json（已 gitignore 内容产物）
   - 校验窗口几何与基线一致（微信基线 1140×855），不符返回 `geometry_changed`
   - 清理残留弹层（按 pid 列出所有 layer 的窗口；layer>0 弹层用 Escape，独立搜索窗口用 Cmd+W）
   - 锁屏/休眠不专门检测（失败归入唤起失败，由用户侧保证不休眠/不锁屏）
+- **恢复用户前台 App**：脚本开始前用 `list_apps` 的 `active` 记录当前前台应用；结束时（成功/失败）若原应用不是微信且前台仍是微信，则 `bring_to_front`（无窗口时退回 `open -b`）切回原应用；若原本就是微信则直接跳过，若期间用户自己切走则不抢回。结果里带 `front_before` / `restore`。`send_message` 内部调用 `find_chat(restore_frontmost=False)`，由外层整个发送流程结束时统一恢复。
 - **证据**：每次运行把 timings / 窗口几何 / OCR 摘要写入 `runs/find_*.json`；截图默认删除
 - **错误分类**：网络/渲染异常 → 有限重试；输入不精确/无命中 → 不重试，返回 `not_found`/`ambiguous` 抛回 agent
 
