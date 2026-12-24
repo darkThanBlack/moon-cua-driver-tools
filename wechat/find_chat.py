@@ -154,8 +154,12 @@ def try_fast_path(pid, main, run, name):
     state = driver.get_window_state(pid, main["window_id"], run.session)
     run.ms("fast_main_capture", t)
     png = run.save_png("fast_main", state)
+    bw = main["bounds"]["width"]
+    bh = main["bounds"]["height"]
+    title_crop = config.title_crop(bw, bh)
+    sidebar_crop = config.sidebar_crop(bw, bh)
     t = time.time()
-    title_ocr = ocr.run(png, crop=config.TITLE_CROP)
+    title_ocr = ocr.run(png, crop=title_crop)
     run.ms("fast_title_ocr", t)
     title_text = " ".join(it["text"].strip() for it in title_ocr["items"] if it["text"].strip())
     if norm_title(title_text) == norm_title(name):
@@ -163,9 +167,9 @@ def try_fast_path(pid, main, run, name):
 
     # 左侧列表（当前视口）匹配：仅在唯一精确匹配时点击
     t = time.time()
-    sidebar_ocr = ocr.run(png, crop=config.SIDEBAR_CROP)
+    sidebar_ocr = ocr.run(png, crop=sidebar_crop)
     run.ms("fast_sidebar_ocr", t)
-    ox, oy, _, _ = config.SIDEBAR_CROP
+    ox, oy, _, _ = sidebar_crop
     target_n = norm(name)
     exact = [it for it in sidebar_ocr["items"]
              if norm(it["text"].strip()) == target_n and it["text"].strip()]
@@ -182,7 +186,7 @@ def try_fast_path(pid, main, run, name):
     png2 = run.save_png("fast_after", state)
     run.ms("fast_after_capture", t)
     t = time.time()
-    title_ocr2 = ocr.run(png2, crop=config.TITLE_CROP)
+    title_ocr2 = ocr.run(png2, crop=title_crop)
     run.ms("fast_title_verify_ocr", t)
     title_text2 = " ".join(it["text"].strip() for it in title_ocr2["items"] if it["text"].strip())
     if norm_title(title_text2) == norm_title(name):
@@ -209,10 +213,10 @@ def _find_chat_impl(name, evidence=False, allow_fast=True):
     result["main"] = {"pid": pid, "window_id": main["window_id"], "bounds": main["bounds"]}
 
     bw, bh = main["bounds"]["width"], main["bounds"]["height"]
-    ew, eh = config.EXPECTED_MAIN_SIZE
-    if abs(bw - ew) > 2 or abs(bh - eh) > 2:
+    min_w, min_h = config.MIN_MAIN_SIZE
+    if bw < min_w or bh < min_h:
         result["error"] = "geometry_changed"
-        result["expected_size"] = list(config.EXPECTED_MAIN_SIZE)
+        result["expected_min_size"] = list(config.MIN_MAIN_SIZE)
         result["actual_size"] = [bw, bh]
         return result, run
 
@@ -362,7 +366,7 @@ def _find_chat_impl(name, evidence=False, allow_fast=True):
         png = run.save_png("main_after", state)
         run.ms("capture_main", t)
         t = time.time()
-        main_ocr = ocr.run(png, crop=config.TITLE_CROP)
+        main_ocr = ocr.run(png, crop=config.title_crop(bw, bh))
         run.ms("ocr_title", t)
         titles = [it["text"].strip() for it in main_ocr["items"] if it["text"].strip()]
         title_text = " ".join(titles)

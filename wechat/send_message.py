@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core import clipboard, driver  # noqa: E402
+from core import clipboard, driver, ocr  # noqa: E402
 from wechat import config  # noqa: E402
 from wechat.find_chat import find_chat  # noqa: E402
 
@@ -60,9 +60,13 @@ def _send_message_impl(name, text, dry_run=False, evidence=False):
         driver.get_window_state(pid, window_id, session)
         result["timings"]["read_main"] = round((time.time() - t) * 1000)
 
+        bounds = main.get("bounds") or {}
+        bw = bounds.get("width") or config.EXPECTED_MAIN_SIZE[0]
+        bh = bounds.get("height") or config.EXPECTED_MAIN_SIZE[1]
+
         # 2. 聚焦输入框并清空一次
         t = time.time()
-        driver.click(pid, window_id, *config.INPUT_BOX_POINT, session, "foreground")
+        driver.click(pid, window_id, *config.input_box_point(bw, bh), session, "foreground")
         driver.hotkey(pid, window_id, ["cmd", "a"], session, "foreground")
         driver.press_key(pid, window_id, "delete", session, "foreground")
         result["timings"]["clear_input"] = round((time.time() - t) * 1000)
@@ -80,7 +84,25 @@ def _send_message_impl(name, text, dry_run=False, evidence=False):
 
         # 4. 点击「发送」；之后不验证、不重试（交给 agent）
         t = time.time()
-        driver.click(pid, window_id, *config.SEND_BUTTON_POINT, session, "foreground")
+        send_pt = config.send_button_point(bw, bh)
+        try:
+            time.sleep(0.2)
+            st = driver.get_window_state(pid, window_id, session)
+            png = (_find_run.tmp / "send_before_click.png")
+            png.write_bytes(__import__("base64").b64decode(st["screenshot_png_b64"]))
+            crop = (300, max(0, int(bh) - 160), max(120, int(bw) - 300), min(160, int(bh)))
+            res = ocr.run(png, crop=crop)
+            hit = None
+            for it in res.get("items", []):
+                if "发送" in (it.get("text") or ""):
+                    hit = it
+                    break
+            if hit:
+                send_pt = (round(crop[0] + float(hit["cx"])), round(crop[1] + float(hit["cy"])))
+        except Exception:
+            pass
+        driver.click(pid, window_id, *send_pt, session, "foreground")
+        result["send_point"] = list(send_pt)
         result["timings"]["click_send"] = round((time.time() - t) * 1000)
         result["ok"] = True
         result["dispatched"] = True
