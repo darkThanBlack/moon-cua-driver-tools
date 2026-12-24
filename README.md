@@ -155,7 +155,7 @@ $CUA_MESSAGES_DIR/chats/<safe wxid>.jsonl        # 按 wxid 分文件
 - 只读连接 `sqlite3 file:<db>?mode=ro`，查 `record r JOIN app a ON r.app_id=a.app_id WHERE lower(a.identifier)='com.tencent.xinwechat' AND r.rec_id > ? ORDER BY r.rec_id ASC`。
 - `record.data` 是二进制 plist，解 `req.body` 和 `req.usda`（`NSKeyedArchiver` plist，可取 `chatname` / `unique_id`）。
 - 启动时以当前 `MAX(rec_id)` 为基线，仅输出之后的新记录，避免回放历史消息；`--interval` 默认 2 秒（Monitor 下可调更短，3 秒以内即可）；`--merge-window` 默认 1.0 秒，同一批/连续事件会静默合并后一起输出，Monitor 合并成一次通知。
-- 有新事件才往 stdout 打印一行 JSON（无事件时静默，不产生 OCR/键鼠操作）。可用 Claude Code 的 `Monitor` 监听 stdout，每行事件会唤醒 agent；也可由 launchd 常驻。
+- 有新事件才往 stdout 打印 JSON（无事件时静默，不产生 OCR/键鼠操作）；`--merge-window`（默认 1.0s）内的连续事件会积攒后一次性输出，Monitor 合成一次通知，供 agent 按同一 `wxid` 批处理。可用 Claude Code 的 `Monitor` 监听 stdout，每行事件会唤醒 agent；也可由 launchd 常驻。
 - 系统会清理通知记录（实测微信历史记录会整批消失），因此通知库只适合当**实时事件源**，不是历史存储；历史对话请依赖 `$CUA_MESSAGES_DIR` 落盘或聊天窗口 OCR。
 - 通知里拿不到显示名：`chatname` 是 wxid/群 id，需要白名单映射（wxid → 备注名/显示名）或 UI 反查；手动搜索框可以搜索 wxid，但 `find_chat` 的弹层匹配按首行显示名做，自动回复建议用映射后的显示名调用 `find_chat`。
 

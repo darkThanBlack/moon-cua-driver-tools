@@ -28,6 +28,7 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 - `wxid` 是通知里的 `chatname`（单聊 wxid / 群 `<id>@chatroom` / 系统 `notifymessage`）
 - `timestamp` 是通知入库时间（Unix 秒）
 - 不含消息正文、显示名；正文必须打开微信聊天后 OCR 获取
+- `--merge-window`（默认 1s）内连续到达的事件会被一起输出，Monitor 可能在一个通知里给出多行事件；同一 `wxid` 的多条事件按**一批**处理：`find_chat` 一次，OCR 读取全部新消息，分别 `record_message`，结合全部内容只生成并发送一条回复，不要逐条回复
 
 ## 事件处理流程（按顺序、逐条串行）
 
