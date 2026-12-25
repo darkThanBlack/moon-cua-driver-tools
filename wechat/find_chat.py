@@ -416,6 +416,7 @@ def _find_chat_impl(name, evidence=False, allow_fast=True):
 def find_chat(name, evidence=False, allow_fast=True, restore_frontmost=True):
     previous = driver.active_app() if restore_frontmost else None
     result = None
+    run = None
     try:
         result, run = _find_chat_impl(name, evidence=evidence, allow_fast=allow_fast)
         return result, run
@@ -431,6 +432,14 @@ def find_chat(name, evidence=False, allow_fast=True, restore_frontmost=True):
             if result is not None:
                 result["front_before"] = previous
                 result["restore"] = restore_info
+        if run is not None and not evidence:
+            try:
+                for p in list(run.tmp.glob("*")):
+                    if p.is_file():
+                        p.unlink(missing_ok=True)
+                run.tmp.rmdir()
+            except Exception:
+                pass
 
 
 def main():

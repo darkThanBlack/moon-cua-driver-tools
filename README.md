@@ -25,7 +25,7 @@ wechat/    微信适配层
   read_chat.py 读取当前已打开的聊天窗口并 OCR，解析消息与时间戳（不寻人）
   WATCH_PROMPT.md 给宿主机 agent 的监听/自动回复快捷启动提示词
 tools/     ocr.swift / ocr（编译好的 macOS Vision OCR）
-tmp/       临时文件/截图（CUA_TMP_DIR，已 gitignore）
+tmp/       仅历史遗留；默认临时目录已改为系统临时目录 $TMPDIR/cua（CUA_TMP_DIR 可覆盖）
 runs/      每次运行的 find_*.json / send_*.json（CUA_RUNS_DIR，已 gitignore）
 messages/  收到的消息事件记录（CUA_MESSAGES_DIR，已 gitignore）
 ```
@@ -86,11 +86,11 @@ messages/  收到的消息事件记录（CUA_MESSAGES_DIR，已 gitignore）
 
 | 变量 | 默认值 | 用途 |
 |---|---|---|
-| `CUA_TMP_DIR` | `<repo>/tmp` | 临时目录：`find_chat` 的截图/OCR 暂存目录（`wechat_find_*`）、`send_message` 发送前定位截图 |
+| `CUA_TMP_DIR` | 系统临时目录下的 `cua`（`$TMPDIR/cua`） | 临时目录：`find_chat` 的截图/OCR 暂存目录（`wechat_find_*`）、`read_chat` 截图目录（`wechat_read_*`）、`send_message` 发送前定位截图（`wechat_send_*`）；脚本用完即删 |
 | `CUA_RUNS_DIR` | `<repo>/runs` | 每次运行的元数据 JSON：`find_*.json` / `send_*.json` |
 | `CUA_MESSAGES_DIR` | `<repo>/messages` | 收到的消息记录：`events.jsonl`（最小事件）、`messages.jsonl` 与 `chats/<wxid>.jsonl`（OCR 后真实文本） |
 
-所有目录都支持 `~` 展开，不存在时自动创建；示例：
+所有目录都支持 `~` 展开，不存在时自动创建；临时目录默认在系统临时目录下、不放在仓库内，脚本用完会立即删除；示例：
 
 ```bash
 export CUA_TMP_DIR="$HOME/.cache/cua/tmp"

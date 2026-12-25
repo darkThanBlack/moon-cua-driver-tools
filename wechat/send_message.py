@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -85,11 +86,13 @@ def _send_message_impl(name, text, dry_run=False, evidence=False):
         # 4. 点击「发送」；之后不验证、不重试（交给 agent）
         t = time.time()
         send_pt = config.send_button_point(bw, bh)
+        send_tmp = None
         png = None
         try:
             time.sleep(0.2)
             st = driver.get_window_state(pid, window_id, session)
-            png = (_find_run.tmp / "send_before_click.png")
+            send_tmp = Path(tempfile.mkdtemp(prefix="wechat_send_", dir=str(paths.tmp_dir())))
+            png = send_tmp / "send_before_click.png"
             png.write_bytes(__import__("base64").b64decode(st["screenshot_png_b64"]))
             crop = (300, max(0, int(bh) - 160), max(120, int(bw) - 300), min(160, int(bh)))
             res = ocr.run(png, crop=crop)
@@ -106,6 +109,11 @@ def _send_message_impl(name, text, dry_run=False, evidence=False):
             if png is not None:
                 try:
                     png.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            if send_tmp is not None:
+                try:
+                    send_tmp.rmdir()
                 except Exception:
                     pass
         driver.click(pid, window_id, *send_pt, session, "foreground")

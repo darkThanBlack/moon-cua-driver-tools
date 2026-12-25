@@ -11,6 +11,7 @@
 使用 Claude Code 的 `Monitor` 工具启动常驻监听（默认每 2 秒轮询一次通知中心数据库，4 秒静默合并窗口）：
 
 ```bash
+export CUA_TMP_DIR="${TMPDIR:-/tmp}/cua"   # 禁止把临时文件放进 ~/st/cua；默认也已在系统临时目录
 cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 ```
 
@@ -85,7 +86,10 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 - 用户可随时通过对话控制（暂停监听、只回复某人、换语气、停止自动回复等），优先服从。
 - 事件排队/连续到达：同 `wxid` 合并成一次回复，多个 `wxid` 串行，避免重复发送。
 - OCR 不完整/无法确认新消息/`find_chat` 失败：不猜内容、不发送，记录原因并告知用户。
-- 临时/运行/消息目录可用 `CUA_TMP_DIR` / `CUA_RUNS_DIR` / `CUA_MESSAGES_DIR` 覆盖；不要把截图/日志提交进仓库。
+- 临时目录禁止放在 `~/st/cua` 下：使用系统临时目录（`CUA_TMP_DIR="${TMPDIR:-/tmp}/cua"`，默认已是系统临时目录下的 `cua`）。
+- `find_chat` / `read_chat` / `send_message` 结束后立即清理本次临时截图与临时目录；不要留到后续步骤。
+- 仅在用户明确要求查看证据时才加 `--evidence`，展示完立即删除 `evidence_dir`。
+- 运行/消息目录可用 `CUA_RUNS_DIR` / `CUA_MESSAGES_DIR` 覆盖；不要把截图/日志提交进仓库。
 - 不主动改写 archive，不修改微信内部数据库。
 
 ## 5. 参考文件

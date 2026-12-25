@@ -1,11 +1,12 @@
 """运行时目录：全部可通过环境变量覆盖。
 
-- CUA_TMP_DIR       临时文件/截图目录     默认 <repo>/tmp
+- CUA_TMP_DIR       临时文件/截图目录     默认 系统临时目录下的 cua（$TMPDIR/cua）
 - CUA_RUNS_DIR      每次运行元数据 json   默认 <repo>/runs
 - CUA_MESSAGES_DIR  收到的消息事件记录    默认 <repo>/messages
 """
 import os
 import re
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,7 +20,7 @@ def _dir(env_name, default):
 
 
 def tmp_dir():
-    return _dir("CUA_TMP_DIR", ROOT / "tmp")
+    return _dir("CUA_TMP_DIR", Path(tempfile.gettempdir()) / "cua")
 
 
 def runs_dir():
