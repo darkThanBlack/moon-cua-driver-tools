@@ -26,7 +26,7 @@ if str(ROOT) not in sys.path:
 
 from core import driver, ocr, paths  # noqa: E402
 from wechat import config  # noqa: E402
-from wechat.find_chat import find_main, norm_title, resolve_pid  # noqa: E402
+from wechat.find_chat import find_main, norm_title, resolve_pid, title_matches  # noqa: E402
 
 
 _WEEKDAY = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}
@@ -132,7 +132,8 @@ def read_chat(name=None, wxid=None, evidence=False):
                                   if it.get("text", "").strip())
         result["observed_title"] = observed_title
         if name:
-            matched = norm_title(observed_title) == norm_title(name)
+            # 标题 OCR 可能带图标噪声前缀（如 "~Q 月之暗面"），复用 find_chat 的宽松匹配
+            matched = title_matches(observed_title, name)
             result["title_matched"] = matched
             if not matched:
                 result["ok"] = False
