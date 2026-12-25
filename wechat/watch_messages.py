@@ -83,7 +83,7 @@ def _connect():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--interval", type=float, default=2.0)
-    ap.add_argument("--merge-window", type=float, default=1.0)
+    ap.add_argument("--merge-window", type=float, default=4.0)
     args = ap.parse_args()
 
     con = None
@@ -111,9 +111,6 @@ def main():
 
     while True:
         now = time.time()
-        if pending and (args.merge_window <= 0 or now - last_event_at >= args.merge_window):
-            flush_pending()
-
         if now >= next_poll:
             try:
                 if con is None:
@@ -152,6 +149,9 @@ def main():
             finally:
                 next_poll = time.time() + max(0.2, args.interval)
 
+        now = time.time()
+        if pending and (args.merge_window <= 0 or now - last_event_at >= args.merge_window):
+            flush_pending()
         now = time.time()
         if pending and args.merge_window > 0:
             sleep_for = max(0.05, (last_event_at + args.merge_window) - now)
