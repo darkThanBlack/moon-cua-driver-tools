@@ -40,7 +40,7 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 1. **过滤**
    - 默认不设白名单：处理收到的聊天事件，忽略 `notifymessage` 系统通知。
    - 仅在本机调试或用户明确指定时，才按 `wxid -> 显示名` 临时过滤；远端小号无需白名单。
-   - 同一 `wxid + timestamp` 不重复处理/回复；已被 agent 回复即视为已处理，不需要维护“处理中/已回复”状态。
+   - 同一事件重复到达时可做轻量去重，但持久化的已处理/已回复状态不需要；实际是否已回复由聊天窗口里“最后一条 out 之后是否还有新的 in”判断。
 
 2. **寻人（打开目标聊天）**
    ```bash
@@ -60,6 +60,7 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
      ```
    - 输出包含 `current_time`、解析后的 `timestamps`、带方向/时间的 `lines`。
    - 必须结合 `current_time` 与事件 `timestamp` 区分**旧历史**和**本次新消息**：屏幕里可能同时有很久前的历史 + 刚来的新消息，旧历史只作背景，不要写入新消息记录或当成回复对象。
+   - 回复边界以聊天窗口里的 `direction` 为准：找到**我（out）最后一条发出的消息**，回复它之后到最新一条对方消息（in）之间的所有新消息；这个区间之前的旧历史只作背景。若最后一条 out 之后已经没有新的 in（说明已回复过 / 无待回复消息），跳过本轮，不重复发送。不需要额外的“已回复”状态文件。
    - 对新消息调用：
      ```bash
      cd ~/st/cua && python3 -m wechat.record_message \
