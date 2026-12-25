@@ -23,6 +23,9 @@ wechat/    微信适配层
   watch_messages.py 轮询通知中心数据库，输出并落盘新消息事件
   read_chat.py 读取当前已打开的聊天窗口并 OCR，解析消息与时间戳（不寻人）
   WATCH_PROMPT.md 给宿主机 agent 的监听/自动回复快捷启动提示词
+simulator/ iOS Simulator 手势与 Xcode 运行控制（cua-driver + OCR）
+  sim.py     窗口自动发现、截图+OCR 文本/坐标识别、tap/tap_text/swipe/wait/type/key；CLI `python3 -m simulator.sim dump|tap-text|swipe|wait`
+  xcode.py   Xcode 当前 workspace status/run/stop（invoke_menu Product > Run/Stop + 状态轮询）；CLI `python3 -m simulator.xcode status|run|stop`
 tools/     ocr.swift（macOS Vision OCR 源码）+ 本机编译产物 ocr（gitignore，首次运行自动编译）
 tmp/       仅历史遗留；默认临时目录已改为系统临时目录 $TMPDIR/cua（CUA_TMP_DIR 可覆盖）
 runs/      每次运行的 find_*.json / send_*.json（CUA_RUNS_DIR，已 gitignore）
