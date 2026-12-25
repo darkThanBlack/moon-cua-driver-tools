@@ -218,9 +218,15 @@ def main():
     ap.add_argument("--name", default=None)
     ap.add_argument("--wxid", default=None)
     ap.add_argument("--evidence", action="store_true")
+    ap.add_argument("--brief", action="store_true", help="只输出 current_time/timestamps/lines，省略 ocr_items/window 等大字段")
     args = ap.parse_args()
     res = read_chat(args.name, wxid=args.wxid, evidence=args.evidence)
-    print(json.dumps(res, ensure_ascii=False, indent=2))
+    out = res
+    if args.brief and res.get("ok"):
+        out = {k: res.get(k) for k in ("ok", "error", "target", "wxid", "observed_title",
+                                        "title_matched", "current_time", "current_epoch",
+                                        "timestamps", "lines") if k in res}
+    print(json.dumps(out, ensure_ascii=False, indent=2))
     runs = paths.runs_dir()
     (runs / f"read_{int(time.time()*1000)}.json").write_text(
         json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")

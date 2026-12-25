@@ -178,7 +178,7 @@ watch_messages.py (stdout JSON)
 ## 读取聊天上下文（read_chat.py）
 
 ```bash
-python3 -m wechat.read_chat --name "显示名" [--wxid wxid_xxx] [--evidence]
+python3 -m wechat.read_chat --name "显示名" [--wxid wxid_xxx] [--brief] [--evidence]
 ```
 
 流程：只读取当前已打开的微信主窗口（**不寻人、不切换聊天**，调用前必须先由主流程 `find_chat` 打开目标聊天）→ 标题裁剪 OCR 校验（传了 `--name` 时）→ 截图 → 裁剪聊天区（排除侧栏、标题、输入框）→ Vision OCR → 解析时间标签。
@@ -189,6 +189,7 @@ python3 -m wechat.read_chat --name "显示名" [--wxid wxid_xxx] [--evidence]
 - `timestamps`：OCR 识别到的时间分割标签及解析后的绝对时间
 - `lines`：OCR 文本行，带窗口坐标、`direction`（`in` / `out` / `system` 启发式）、所属 `timestamp_label` 与 `datetime`
 - `ocr_items`：原始 OCR 项；`window`：窗口尺寸与 crop
+- `--brief`：只输出 `ok/current_time/timestamps/lines` 等必要字段，不打印 `ocr_items/window`，推荐给监听自动回复流程使用以控制上下文体积
 
 时间标签解析支持：`HH:MM`（若晚于当前时间则归为昨天）、`昨天/前天 HH:MM`、`星期X HH:MM`、`YYYY年M月D日 HH:MM`、`M月D日 HH:MM`、`YYYY-M-D HH:MM`。
 

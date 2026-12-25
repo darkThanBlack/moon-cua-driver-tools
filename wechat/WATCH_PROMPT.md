@@ -54,6 +54,10 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
    cd ~/st/cua && python3 -m wechat.read_chat --name "显示名" --wxid "wxid_xxx"
    ```
    - `read_chat` **只读当前已打开的聊天窗口，不寻人、不切换聊天**；前置必须已完成 `find_chat`。
+   - 用 `--brief` 只取必要字段，避免把完整 OCR/JSON 塞进对话上下文：
+     ```bash
+     cd ~/st/cua && python3 -m wechat.read_chat --name "显示名" --wxid "wxid_xxx" --brief
+     ```
    - 输出包含 `current_time`、解析后的 `timestamps`、带方向/时间的 `lines`。
    - 必须结合 `current_time` 与事件 `timestamp` 区分**旧历史**和**本次新消息**：屏幕里可能同时有很久前的历史 + 刚来的新消息，旧历史只作背景，不要写入新消息记录或当成回复对象。
    - 对新消息调用：
@@ -81,7 +85,18 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
    - `send_message` 返回 `ok=false`：记录错误并报告用户，不自动重试。
    - 脚本结束时会切回开始前用户正在操作的前台 App（原本是微信则跳过）。
 
-## 4. 异常与人工控制
+## 4. 上下文压缩与管理（agent 自己负责）
+
+- 每收到一条/一批事件，上下文都会增长。agent 必须主动控制，不要等用户提醒。
+- 工具输出保持最小：`read_chat` 用 `--brief`，不要把 `ocr_items`、完整 JSON、大段 OCR 或截图路径反复留在推理里；只保留本次新消息、必要旧历史和简短处理结论。
+- 跨事件的对话状态以本地落盘为准：
+  - 真实消息看 `$CUA_MESSAGES_DIR/messages.jsonl` / `chats/<wxid>.jsonl`；
+  - 需要的背景重新调用 `read_chat`，不要依赖上下文里很久以前的 OCR；
+- 处理完每条/每批事件后，只保留一句简短结果（例如“已回复 wxid_xxx：文本”）；不要把对话历史全文复制到后续思考。
+- 若当前 harness 支持自动压缩/compact，不要等用户手动提醒：上下文明显增长时主动触发；压缩前确保未完成状态（待处理事件 timestamp、待发送文本、未完成步骤）已落盘或在本地可重建。
+- 若 harness 不支持主动压缩：用极简工具输出 + 本地文件按需重读来保持上下文近似恒定；必要时把当前状态摘要写入 `$CUA_MESSAGES_DIR/state.md` 再重启/继续。
+
+## 5. 异常与人工控制
 
 - 用户可随时通过对话控制（暂停监听、只回复某人、换语气、停止自动回复等），优先服从。
 - 事件排队/连续到达：同 `wxid` 合并成一次回复，多个 `wxid` 串行，避免重复发送。
@@ -92,7 +107,7 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 - 运行/消息目录可用 `CUA_RUNS_DIR` / `CUA_MESSAGES_DIR` 覆盖；不要把截图/日志提交进仓库。
 - 不主动改写 archive，不修改微信内部数据库。
 
-## 5. 参考文件
+## 6. 参考文件
 
 - `wechat/watch_messages.py` — 监听通知中心 DB
 - `wechat/find_chat.py` — 寻人/打开聊天
