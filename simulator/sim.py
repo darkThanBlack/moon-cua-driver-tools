@@ -153,8 +153,9 @@ def swipe_dir(direction, distance=None, x=None, y=None, duration_ms=350, steps=3
         y1 = int(y if y is not None else h * 0.68)
         x2, y2 = cx, max(SCREEN_TOP + 5, y1 - dist)
     elif direction == "down":
-        y1 = int(y if y is not None else h * 0.32)
-        x2, y2 = cx, min(h - 5, y1 + dist)
+        # 起点必须落在列表内容区（会话页顶部 ~300 是筛选条，从那里开始拖不会滚动列表）
+        y1 = int(y if y is not None else h * 0.55)
+        x2, y2 = cx, min(h - 60, y1 + dist)
     elif direction == "left":
         y1 = int(y if y is not None else h * 0.55)
         x1 = int(x if x is not None else w * 0.8)
