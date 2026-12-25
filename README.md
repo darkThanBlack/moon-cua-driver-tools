@@ -23,8 +23,8 @@ wechat/    微信适配层
   find_chat.py 微信寻人：搜索→弹层 OCR→section 校验→点首行→标题校验
   watch_messages.py 轮询通知中心数据库，输出并落盘新消息事件
   read_chat.py 读取当前已打开的聊天窗口并 OCR，解析消息与时间戳（不寻人）
+  WATCH_PROMPT.md 给宿主机 agent 的监听/自动回复快捷启动提示词
 tools/     ocr.swift / ocr（编译好的 macOS Vision OCR）
-measure/   测量结果（RESULTS.md）
 tmp/       临时文件/截图（CUA_TMP_DIR，已 gitignore）
 runs/      每次运行的 find_*.json / send_*.json（CUA_RUNS_DIR，已 gitignore）
 messages/  收到的消息事件记录（CUA_MESSAGES_DIR，已 gitignore）

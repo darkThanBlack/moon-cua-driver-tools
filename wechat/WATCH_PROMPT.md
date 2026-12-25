@@ -1,0 +1,98 @@
+# 微信监听自动回复 — Agent 快捷启动提示词
+
+> 这是一份给宿主机 agent 的**快捷启动方式**，不是 cua 仓库的固定功能/必须遵守的规范。
+> 本机 agent 可以自由组合 `~/st/cua` 里的 cua 能力（driver / OCR / wechat 脚本等），后续也不止于微信；这里只是「开启微信监听 + 自动回复」这一场景的现成起手式。
+> 当用户说「开启微信监听/自动回复」时，可按下面流程启动并维持。
+
+工作目录固定为 `~/st/cua`，命令都在该目录执行。
+
+## 1. 启动监听
+
+使用 Claude Code 的 `Monitor` 工具启动常驻监听（默认每 2 秒轮询一次通知中心数据库，4 秒静默合并窗口）：
+
+```bash
+cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
+```
+
+- `description`：`WeChat new-message watcher (2s poll)`
+- `persistent: true`
+- 有事件才会往 stdout 打印 JSON；无事件时静默
+- 启动/重启时以当前最新通知记录为基线，不重放历史消息
+- 若用户要求停止或会话结束，监听即停止，不要臆造事件
+
+## 2. 收到事件
+
+最小事件格式（只有 wxid + 时间戳）：
+
+```json
+{"wxid":"wxid_xxx","timestamp":1798104634.875}
+```
+
+- `wxid` 来自通知的 `chatname`：单聊 wxid / 群 `<id>@chatroom` / 系统 `notifymessage`
+- `timestamp` 是通知入库时间（Unix 秒）
+- 不含消息正文和显示名；正文必须由 `read_chat` OCR 获取
+- `--merge-window`（默认 4s）内连续到达的事件会被一起输出，Monitor 会合成一条通知；同一 `wxid` 的多条按**一批**处理：只 `find_chat`/`read_chat` 一次，分别 `record_message`，结合全部内容只发一条回复
+- 同一批里若有多个 `wxid`：按 `wxid` 分组，组间串行处理
+
+## 3. 事件处理流程
+
+1. **过滤**
+   - 默认不设白名单：处理收到的聊天事件，忽略 `notifymessage` 系统通知。
+   - 仅在本机调试或用户明确指定时，才按 `wxid -> 显示名` 临时过滤；远端小号无需白名单。
+   - 同一 `wxid + timestamp` 不重复处理/回复；已被 agent 回复即视为已处理，不需要维护“处理中/已回复”状态。
+
+2. **寻人（打开目标聊天）**
+   ```bash
+   cd ~/st/cua && python3 -m wechat.find_chat --name "显示名"
+   ```
+   - 返回 `ok=false` 时不要猜、不要盲发；记录错误并结束本条处理。
+   - 脚本会自动恢复用户原本的前台 App；不要写死窗口尺寸。
+
+3. **读取当前聊天并记录真实消息**
+   ```bash
+   cd ~/st/cua && python3 -m wechat.read_chat --name "显示名" --wxid "wxid_xxx"
+   ```
+   - `read_chat` **只读当前已打开的聊天窗口，不寻人、不切换聊天**；前置必须已完成 `find_chat`。
+   - 输出包含 `current_time`、解析后的 `timestamps`、带方向/时间的 `lines`。
+   - 必须结合 `current_time` 与事件 `timestamp` 区分**旧历史**和**本次新消息**：屏幕里可能同时有很久前的历史 + 刚来的新消息，旧历史只作背景，不要写入新消息记录或当成回复对象。
+   - 对新消息调用：
+     ```bash
+     cd ~/st/cua && python3 -m wechat.record_message \
+       --wxid "wxid_xxx" --timestamp <事件 timestamp> --text "OCR 得到的真实消息文本"
+     ```
+     它按 `wxid+timestamp` 幂等写入 `$CUA_MESSAGES_DIR/messages.jsonl` 与 `chats/<wxid>.jsonl`。
+   - 监听原始最小事件在 `$CUA_MESSAGES_DIR/events.jsonl`；发送内容目前不记录。
+
+4. **生成回复**
+   - 用 archive MCP 参考用户本人风格/历史（若可用）：
+     - `archive_style(scene="chat")`
+     - `archive_turns(query=对方的话)`
+     - 必要时 `archive_context` / `archive_search`
+   - 结合 `read_chat` 的新旧上下文（旧历史仅作背景）生成一条简短、口语化、符合用户习惯的回复。
+   - archive MCP 不可用时不阻塞：仅基于当前聊天 OCR 上下文生成，并在结果里标明。
+   - 发送内容目前不记录。
+
+5. **发送**
+   ```bash
+   cd ~/st/cua && python3 -m wechat.send_message --name "显示名" --text "回复文本"
+   ```
+   - 脚本不做发送后验证、不做自动重试；需要确认可自行截图，但不要盲目重发。
+   - `send_message` 返回 `ok=false`：记录错误并报告用户，不自动重试。
+   - 脚本结束时会切回开始前用户正在操作的前台 App（原本是微信则跳过）。
+
+## 4. 异常与人工控制
+
+- 用户可随时通过对话控制（暂停监听、只回复某人、换语气、停止自动回复等），优先服从。
+- 事件排队/连续到达：同 `wxid` 合并成一次回复，多个 `wxid` 串行，避免重复发送。
+- OCR 不完整/无法确认新消息/`find_chat` 失败：不猜内容、不发送，记录原因并告知用户。
+- 临时/运行/消息目录可用 `CUA_TMP_DIR` / `CUA_RUNS_DIR` / `CUA_MESSAGES_DIR` 覆盖；不要把截图/日志提交进仓库。
+- 不主动改写 archive，不修改微信内部数据库。
+
+## 5. 参考文件
+
+- `wechat/watch_messages.py` — 监听通知中心 DB
+- `wechat/find_chat.py` — 寻人/打开聊天
+- `wechat/read_chat.py` — 读取当前聊天窗口 OCR
+- `wechat/record_message.py` — OCR 后记录真实消息
+- `wechat/send_message.py` — 发送消息
+- `README.md` — 详细规则、环境变量与踩坑
