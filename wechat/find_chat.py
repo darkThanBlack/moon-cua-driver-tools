@@ -30,6 +30,11 @@ def norm_title(s):
     return norm(s)
 
 
+def title_matches(observed, target):
+    a, b = norm_title(observed), norm_title(target)
+    return bool(a and b and (a == b or b in a))
+
+
 class Run:
     def __init__(self, name, session=None, evidence=False):
         self.name = name
@@ -112,11 +117,13 @@ def parse_popup(items, target):
     """Return dict: sections, match (None or row)."""
     items = [it for it in items if it.get("text", "").strip()]
     all_headers = set(config.SECTION_WHITELIST) | set(config.OTHER_HEADERS)
+    norm_headers = {re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", h): h for h in all_headers}
     headers = []
     for it in items:
         t = it["text"].strip()
-        if t in all_headers:
-            headers.append((t, float(it["cy"]), float(it["cx"])))
+        key = re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", t)
+        if key in norm_headers:
+            headers.append((norm_headers[key], float(it["cy"]), float(it["cx"])))
     headers.sort(key=lambda x: x[1])
 
     sections = {}
@@ -162,7 +169,7 @@ def try_fast_path(pid, main, run, name):
     title_ocr = ocr.run(png, crop=title_crop)
     run.ms("fast_title_ocr", t)
     title_text = " ".join(it["text"].strip() for it in title_ocr["items"] if it["text"].strip())
-    if norm_title(title_text) == norm_title(name):
+    if title_matches(title_text, name):
         return {"via": "current_chat", "section": None, "observed_title": title_text}
 
     # 左侧列表（当前视口）匹配：仅在唯一精确匹配时点击
@@ -189,7 +196,7 @@ def try_fast_path(pid, main, run, name):
     title_ocr2 = ocr.run(png2, crop=title_crop)
     run.ms("fast_title_verify_ocr", t)
     title_text2 = " ".join(it["text"].strip() for it in title_ocr2["items"] if it["text"].strip())
-    if norm_title(title_text2) == norm_title(name):
+    if title_matches(title_text2, name):
         return {"via": "visible_list", "section": None, "observed_title": title_text2}
     return None
 
@@ -371,7 +378,7 @@ def _find_chat_impl(name, evidence=False, allow_fast=True):
         titles = [it["text"].strip() for it in main_ocr["items"] if it["text"].strip()]
         title_text = " ".join(titles)
         result["observed_title"] = title_text
-        if not (norm_title(title_text) and norm_title(name) and norm_title(title_text) == norm_title(name)):
+        if not title_matches(title_text, name):
             result["error"] = "title_mismatch"
             return result, run
         result["ok"] = True
