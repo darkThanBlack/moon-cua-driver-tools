@@ -22,6 +22,7 @@ wechat/    微信适配层
   config.py    微信窗口/弹层几何常量 + 等待时序
   find_chat.py 微信寻人：搜索→弹层 OCR→section 校验→点首行→标题校验
   watch_messages.py 轮询通知中心数据库，输出并落盘新消息事件
+  read_chat.py 打开聊天并 OCR 聊天区，解析消息与时间戳
 tools/     ocr.swift / ocr（编译好的 macOS Vision OCR）
 measure/   测量结果（RESULTS.md）
 tmp/       临时文件/截图（CUA_TMP_DIR，已 gitignore）
@@ -164,12 +165,34 @@ $CUA_MESSAGES_DIR/chats/<safe wxid>.jsonl        # 按 wxid 分文件
 ```
 watch_messages.py (stdout JSON)
   → 过滤白名单（chatname）
-  → find_chat(显示名) 打开聊天（结束后恢复原前台 App）
-  → 截图主窗口 + 裁剪 OCR 读出当前对话上下文与真实新消息
+  → python3 -m wechat.read_chat --name 显示名 [--wxid wxid_xxx]
+       （内部 find_chat 打开聊天，OCR 聊天区并解析时间戳/方向）
+  → 结合 current_time 与事件 timestamp 区分旧历史与新消息
   → python3 -m wechat.record_message --wxid ... --timestamp ... --text "真实消息"
   → archive_style / archive_turns 查说话风格与历史 few-shot
   → 生成短回复 → send_message 发送（发送内容不落盘）
 ```
+
+
+## 读取聊天上下文（read_chat.py）
+
+```bash
+python3 -m wechat.read_chat --name "显示名" [--wxid wxid_xxx] [--evidence]
+```
+
+流程：内部调用 `find_chat` 打开聊天（结束后恢复前台 App）→ 截主窗口 → 裁剪聊天区（排除侧栏、标题、输入框）→ Vision OCR → 解析时间标签。
+
+输出 JSON 要点：
+
+- `current_time` / `current_epoch`：脚本执行时的当前时间
+- `timestamps`：OCR 识别到的时间分割标签及解析后的绝对时间
+- `lines`：OCR 文本行，带窗口坐标、`direction`（`in` / `out` / `system` 启发式）、所属 `timestamp_label` 与 `datetime`
+- `ocr_items`：原始 OCR 项；`window`：窗口尺寸与 crop
+
+时间标签解析支持：`HH:MM`（若晚于当前时间则归为昨天）、`昨天/前天 HH:MM`、`星期X HH:MM`、`YYYY年M月D日 HH:MM`、`M月D日 HH:MM`、`YYYY-M-D HH:MM`。
+
+**注意**：聊天窗口会一次性 OCR 出屏幕上的历史消息。agent 必须结合 `current_time`、事件里的 `timestamp` 判断哪些行属于本次新消息，不能把 `yesterday` 等旧历史当成新消息写入 `record_message` 或一起回复。
+
 
 ## 开发中踩过的坑
 
