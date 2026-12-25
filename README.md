@@ -18,6 +18,12 @@ core/      通用层（与具体 App 无关）
   ocr.py       调用 tools/ocr（macOS Vision 离线 OCR；二进制不入库，缺失时自动 swiftc 编译）
   clipboard.py pbpaste/pbcopy
   paths.py     运行时目录（环境变量可覆盖）
+hermes/   钉钉「智能产品经理」Hermes 机器人 HTTP API 客户端（等王苏阳提供内网 API）
+  API_CONTRACT.md 给对方的接口契约（GET /healthz、POST /ask、Bearer token + 参考实现）
+  config.py       环境变量 / ~/.config/cua/hermes.json 读取配置
+  client.py       urllib 客户端：health() / ask(query, session_id)；CLI `python3 -m hermes.client`
+  mcp_server.py   零依赖 stdio MCP server，暴露 hermes_health / hermes_ask
+  test_hermes.py  本地 stub HTTP server 离线测试：python3 -m unittest hermes.test_hermes
 wechat/    微信适配层
   config.py    微信窗口/弹层几何常量 + 等待时序
   find_chat.py 微信寻人：搜索→弹层 OCR→section 校验→点首行→标题校验
