@@ -1,4 +1,4 @@
-"""打开指定聊天并 OCR 读取当前窗口的对话上下文。
+"""读取当前已打开的微信聊天窗口（不寻人、不切聊天），OCR 对话上下文。
 
 输出 JSON：
 - current_time / current_epoch
@@ -25,7 +25,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core import driver, ocr, paths  # noqa: E402
-from wechat.find_chat import find_chat  # noqa: E402
+from wechat import config  # noqa: E402
+from wechat.find_chat import find_main, norm_title, resolve_pid  # noqa: E402
 
 
 _WEEKDAY = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}
@@ -103,28 +104,20 @@ def _fmt_dt(dt):
     return dt.strftime("%Y-%m-%d %H:%M:%S") if dt else None
 
 
-def read_chat(name, wxid=None, evidence=False, open_chat=True):
+def read_chat(name=None, wxid=None, evidence=False):
     result = {"ok": False, "target": name, "wxid": wxid, "timestamps": [], "lines": []}
-    find_res = None
     run_tmp = None
     try:
-        if open_chat:
-            find_res, _run = find_chat(name)
-            if not find_res.get("ok"):
-                result["error"] = f"find_chat_failed:{find_res.get('error')}"
-                result["find"] = {k: find_res.get(k) for k in ("error", "observed_title", "title_matched")}
-                return result
-            result["find"] = {"via": find_res.get("via"), "observed_title": find_res.get("observed_title")}
-            main = find_res.get("main") or {}
-        else:
-            raise RuntimeError("open_chat=False not implemented without find_chat")
-
-        pid = main.get("pid")
-        window_id = main.get("window_id")
-        if not pid or not window_id:
-            result["error"] = "main_window_unknown"
+        pid = resolve_pid()
+        if not pid:
+            result["error"] = "wechat_not_running"
+            return result
+        main = find_main(pid)
+        if not main:
+            result["error"] = "main_window_missing"
             return result
 
+        window_id = main.get("window_id")
         run_tmp = Path(tempfile.mkdtemp(prefix="wechat_read_", dir=str(paths.tmp_dir())))
         st = driver.get_window_state(pid, window_id, f"wechat_read_{os.getpid()}")
         png = run_tmp / "chat.png"
@@ -132,6 +125,20 @@ def read_chat(name, wxid=None, evidence=False, open_chat=True):
 
         w = float((main.get("bounds") or {}).get("width") or st.get("screenshot_width") or 0)
         h = float((main.get("bounds") or {}).get("height") or st.get("screenshot_height") or 0)
+
+        # 顶部标题校验（不改变当前聊天）
+        title_res = ocr.run(png, crop=config.title_crop(w, h))
+        observed_title = " ".join(it.get("text", "").strip() for it in title_res.get("items", [])
+                                  if it.get("text", "").strip())
+        result["observed_title"] = observed_title
+        if name:
+            matched = norm_title(observed_title) == norm_title(name)
+            result["title_matched"] = matched
+            if not matched:
+                result["ok"] = False
+                result["error"] = "title_mismatch"
+                return result
+
         x0 = 300.0
         y0 = 60.0
         cw = max(120.0, w - x0)
@@ -171,14 +178,12 @@ def read_chat(name, wxid=None, evidence=False, open_chat=True):
             else:
                 message_items.append(it)
 
-        # 按 y 排序时间戳，为每条消息行绑定其上方最近的时间标签
         timestamps.sort(key=lambda t: t["y"])
         mid_x = x0 + cw / 2.0
         lines = []
         for it in message_items:
             above = [t for t in timestamps if t["y"] <= it["y"] + 2]
             cur = above[-1] if above else None
-            # 启发式：右侧气泡 = 我发的；左侧 = 对方发的；系统提示居中/关键词识别
             if any(k in it["text"] for k in ("以上是打招呼", "你已添加", "撤回了一条消息", "以下为新消息")):
                 direction = "system"
             else:
@@ -210,7 +215,7 @@ def read_chat(name, wxid=None, evidence=False, open_chat=True):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--name", required=True)
+    ap.add_argument("--name", default=None)
     ap.add_argument("--wxid", default=None)
     ap.add_argument("--evidence", action="store_true")
     args = ap.parse_args()

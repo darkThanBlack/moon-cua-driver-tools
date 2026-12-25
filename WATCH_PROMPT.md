@@ -50,7 +50,7 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
      ```bash
      cd ~/st/cua && python3 -m wechat.read_chat --name "显示名" --wxid "wxid_xxx"
      ```
-   - `read_chat` 内部会 `find_chat`、截图并 OCR 聊天区，输出 `current_time`、`timestamps`（已解析为绝对时间）、`lines`（含 direction 与所属时间）。
+   - `read_chat` **只读取当前已打开的聊天窗口，不寻人、不切换聊天**；前置步骤 2 已由 agent 调用 `find_chat` 打开目标聊天。它输出 `current_time`、`timestamps`（已解析为绝对时间）、`lines`（含 direction 与所属时间），并做标题校验。
    - 必须结合 `current_time` 和事件 `timestamp` 区分**旧历史消息**与本次新消息：窗口里可能同时能看到很久以前的历史和刚来的几条新消息；只把符合本次事件的新消息作为回复依据和落盘对象。
    - 对每条新消息调用：
      ```bash

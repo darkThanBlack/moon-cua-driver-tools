@@ -22,7 +22,7 @@ wechat/    微信适配层
   config.py    微信窗口/弹层几何常量 + 等待时序
   find_chat.py 微信寻人：搜索→弹层 OCR→section 校验→点首行→标题校验
   watch_messages.py 轮询通知中心数据库，输出并落盘新消息事件
-  read_chat.py 打开聊天并 OCR 聊天区，解析消息与时间戳
+  read_chat.py 读取当前已打开的聊天窗口并 OCR，解析消息与时间戳（不寻人）
 tools/     ocr.swift / ocr（编译好的 macOS Vision OCR）
 measure/   测量结果（RESULTS.md）
 tmp/       临时文件/截图（CUA_TMP_DIR，已 gitignore）
@@ -165,8 +165,9 @@ $CUA_MESSAGES_DIR/chats/<safe wxid>.jsonl        # 按 wxid 分文件
 ```
 watch_messages.py (stdout JSON)
   → 过滤白名单（chatname）
+  → find_chat(显示名) 打开目标聊天（结束后恢复原前台 App）
   → python3 -m wechat.read_chat --name 显示名 [--wxid wxid_xxx]
-       （内部 find_chat 打开聊天，OCR 聊天区并解析时间戳/方向）
+       （只读当前窗口：OCR 聊天区并解析时间戳/方向，不导航）
   → 结合 current_time 与事件 timestamp 区分旧历史与新消息
   → python3 -m wechat.record_message --wxid ... --timestamp ... --text "真实消息"
   → archive_style / archive_turns 查说话风格与历史 few-shot
@@ -180,7 +181,7 @@ watch_messages.py (stdout JSON)
 python3 -m wechat.read_chat --name "显示名" [--wxid wxid_xxx] [--evidence]
 ```
 
-流程：内部调用 `find_chat` 打开聊天（结束后恢复前台 App）→ 截主窗口 → 裁剪聊天区（排除侧栏、标题、输入框）→ Vision OCR → 解析时间标签。
+流程：只读取当前已打开的微信主窗口（**不寻人、不切换聊天**，调用前必须先由主流程 `find_chat` 打开目标聊天）→ 标题裁剪 OCR 校验（传了 `--name` 时）→ 截图 → 裁剪聊天区（排除侧栏、标题、输入框）→ Vision OCR → 解析时间标签。
 
 输出 JSON 要点：
 
