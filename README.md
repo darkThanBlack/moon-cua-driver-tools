@@ -15,7 +15,7 @@
 ```
 core/      通用层（与具体 App 无关）
   driver.py    cua-driver CLI 封装（list_windows/bring_to_front/get_window_state/click/hotkey/press_key）
-  ocr.py       调用 tools/ocr（macOS Vision 离线 OCR）
+  ocr.py       调用 tools/ocr（macOS Vision 离线 OCR；二进制不入库，缺失时自动 swiftc 编译）
   clipboard.py pbpaste/pbcopy
   paths.py     运行时目录（环境变量可覆盖）
 wechat/    微信适配层
@@ -24,7 +24,7 @@ wechat/    微信适配层
   watch_messages.py 轮询通知中心数据库，输出并落盘新消息事件
   read_chat.py 读取当前已打开的聊天窗口并 OCR，解析消息与时间戳（不寻人）
   WATCH_PROMPT.md 给宿主机 agent 的监听/自动回复快捷启动提示词
-tools/     ocr.swift / ocr（编译好的 macOS Vision OCR）
+tools/     ocr.swift（macOS Vision OCR 源码）+ 本机编译产物 ocr（gitignore，首次运行自动编译）
 tmp/       仅历史遗留；默认临时目录已改为系统临时目录 $TMPDIR/cua（CUA_TMP_DIR 可覆盖）
 runs/      每次运行的 find_*.json / send_*.json（CUA_RUNS_DIR，已 gitignore）
 messages/  收到的消息事件记录（CUA_MESSAGES_DIR，已 gitignore）

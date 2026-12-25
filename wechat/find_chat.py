@@ -84,8 +84,18 @@ def resolve_pid():
 
 
 def extra_visible_windows(pid, main_id):
-    return [w for w in driver.list_windows(pid=pid)
-            if w.get("is_on_screen") and w["window_id"] != main_id]
+    out = []
+    for w in driver.list_windows(pid=pid):
+        if not w.get("is_on_screen") or w["window_id"] == main_id:
+            continue
+        b = w.get("bounds") or {}
+        # 排除菜单栏状态项等系统层窗口（layer 25，38x24 这类），它们永远关不掉
+        if (w.get("layer") or 0) > 3:
+            continue
+        if b.get("width", 0) < 100 or b.get("height", 0) < 60:
+            continue
+        out.append(w)
+    return out
 
 
 def cleanup_extras(pid, main, session):

@@ -4,3 +4,4 @@ runs/
 *.log
 tmp/
 messages/
+tools/ocr

@@ -75,10 +75,15 @@ def press_key(pid, window_id, key, session, delivery_mode="foreground"):
 
 
 def hotkey(pid, window_id, keys, session, delivery_mode="foreground"):
-    return call("hotkey", {
-        "pid": pid, "window_id": window_id, "keys": keys,
+    # cua-driver 0.86 (Rust) 没有独立的 hotkey 工具，用 press_key + modifiers 实现
+    keys = [str(k).lower() for k in keys]
+    args = {
+        "pid": pid, "window_id": window_id, "key": keys[-1],
         "session": session, "delivery_mode": delivery_mode,
-    })
+    }
+    if len(keys) > 1:
+        args["modifiers"] = keys[:-1]
+    return call("press_key", args)
 
 
 def type_text(pid, window_id, text, session, delivery_mode="foreground"):
