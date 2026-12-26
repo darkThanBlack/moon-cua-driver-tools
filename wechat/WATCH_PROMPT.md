@@ -1,18 +1,18 @@
 # 微信监听自动回复 — Agent 快捷启动提示词
 
 > 这是一份给宿主机 agent 的**快捷启动方式**，不是 cua 仓库的固定功能/必须遵守的规范。
-> 本机 agent 可以自由组合 `~/st/cua` 里的 cua 能力（driver / OCR / wechat 脚本等），后续也不止于微信；这里只是「开启微信监听 + 自动回复」这一场景的现成起手式。
+> 本机 agent 可以自由组合 `~/Documents/github/moon-cua-driver-tools` 里的 cua 能力（driver / OCR / wechat 脚本等），后续也不止于微信；这里只是「开启微信监听 + 自动回复」这一场景的现成起手式。
 > 当用户说「开启微信监听/自动回复」时，可按下面流程启动并维持。
 
-工作目录固定为 `~/st/cua`，命令都在该目录执行。
+工作目录固定为 `~/Documents/github/moon-cua-driver-tools`，命令都在该目录执行。
 
 ## 1. 启动监听
 
 使用 Claude Code 的 `Monitor` 工具启动常驻监听（默认每 2 秒轮询一次通知中心数据库，4 秒静默合并窗口）：
 
 ```bash
-export CUA_TMP_DIR="${TMPDIR:-/tmp}/cua"   # 禁止把临时文件放进 ~/st/cua；默认也已在系统临时目录
-cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
+export CUA_TMP_DIR="${TMPDIR:-/tmp}/cua"   # 禁止把临时文件放进 ~/Documents/github/moon-cua-driver-tools；默认也已在系统临时目录
+cd ~/Documents/github/moon-cua-driver-tools && python3 -u -m wechat.watch_messages --interval 2
 ```
 
 - `description`：`WeChat new-message watcher (2s poll)`
@@ -44,26 +44,26 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 
 2. **寻人（打开目标聊天）**
    ```bash
-   cd ~/st/cua && python3 -m wechat.find_chat --name "显示名"
+   cd ~/Documents/github/moon-cua-driver-tools && python3 -m wechat.find_chat --name "显示名"
    ```
    - 返回 `ok=false` 时不要猜、不要盲发；记录错误并结束本条处理。
    - 脚本会自动恢复用户原本的前台 App；不要写死窗口尺寸。
 
 3. **读取当前聊天并记录真实消息**
    ```bash
-   cd ~/st/cua && python3 -m wechat.read_chat --name "显示名" --wxid "wxid_xxx"
+   cd ~/Documents/github/moon-cua-driver-tools && python3 -m wechat.read_chat --name "显示名" --wxid "wxid_xxx"
    ```
    - `read_chat` **只读当前已打开的聊天窗口，不寻人、不切换聊天**；前置必须已完成 `find_chat`。
    - 用 `--brief` 只取必要字段，避免把完整 OCR/JSON 塞进对话上下文：
      ```bash
-     cd ~/st/cua && python3 -m wechat.read_chat --name "显示名" --wxid "wxid_xxx" --brief
+     cd ~/Documents/github/moon-cua-driver-tools && python3 -m wechat.read_chat --name "显示名" --wxid "wxid_xxx" --brief
      ```
    - 输出包含 `current_time`、解析后的 `timestamps`、带方向/时间的 `lines`。
    - 必须结合 `current_time` 与事件 `timestamp` 区分**旧历史**和**本次新消息**：屏幕里可能同时有很久前的历史 + 刚来的新消息，旧历史只作背景，不要写入新消息记录或当成回复对象。
    - 回复边界以聊天窗口里的 `direction` 为准：找到**我（out）最后一条发出的消息**，回复它之后到最新一条对方消息（in）之间的所有新消息；这个区间之前的旧历史只作背景。若最后一条 out 之后已经没有新的 in（说明已回复过 / 无待回复消息），跳过本轮，不重复发送。不需要额外的“已回复”状态文件。
    - 对新消息调用：
      ```bash
-     cd ~/st/cua && python3 -m wechat.record_message \
+     cd ~/Documents/github/moon-cua-driver-tools && python3 -m wechat.record_message \
        --wxid "wxid_xxx" --timestamp <事件 timestamp> --text "OCR 得到的真实消息文本"
      ```
      默认不落盘（未设置 `CUA_MESSAGES_DIR` 时 `record_message` 直接返回 `written: 0`）；只有显式设置 `CUA_MESSAGES_DIR` 才按 `wxid+timestamp` 幂等写入 `messages.jsonl` 与 `chats/<wxid>.jsonl`。
@@ -80,7 +80,7 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 
 5. **发送**
    ```bash
-   cd ~/st/cua && python3 -m wechat.send_message --name "显示名" --text "回复文本"
+   cd ~/Documents/github/moon-cua-driver-tools && python3 -m wechat.send_message --name "显示名" --text "回复文本"
    ```
    - 脚本不做发送后验证、不做自动重试；需要确认可自行截图，但不要盲目重发。
    - `send_message` 返回 `ok=false`：记录错误并报告用户，不自动重试。
@@ -102,7 +102,7 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 - 用户可随时通过对话控制（暂停监听、只回复某人、换语气、停止自动回复等），优先服从。
 - 事件排队/连续到达：同 `wxid` 合并成一次回复，多个 `wxid` 串行，避免重复发送。
 - OCR 不完整/无法确认新消息/`find_chat` 失败：不猜内容、不发送，记录原因并告知用户。
-- 临时目录禁止放在 `~/st/cua` 下：使用系统临时目录（`CUA_TMP_DIR="${TMPDIR:-/tmp}/cua"`，默认已是系统临时目录下的 `cua`）。
+- 临时目录禁止放在 `~/Documents/github/moon-cua-driver-tools` 下：使用系统临时目录（`CUA_TMP_DIR="${TMPDIR:-/tmp}/cua"`，默认已是系统临时目录下的 `cua`）。
 - `find_chat` / `read_chat` / `send_message` 结束后立即清理本次临时截图与临时目录；不要留到后续步骤。
 - 仅在用户明确要求查看证据时才加 `--evidence`，展示完立即删除 `evidence_dir`。
 - `CUA_RUNS_DIR` / `CUA_MESSAGES_DIR` 均为可选项，默认不设置即不落盘；需要调试/留档时再显式设置；不要把截图/日志提交进仓库。

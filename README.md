@@ -99,7 +99,7 @@ export CUA_TMP_DIR="$HOME/.cache/cua/tmp"
 # 可选：需要保留调试/消息记录时再设置
 export CUA_RUNS_DIR="$HOME/.cache/cua/runs"
 export CUA_MESSAGES_DIR="$HOME/.local/share/cua/messages"
-cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
+cd ~/Documents/github/moon-cua-driver-tools && python3 -u -m wechat.watch_messages --interval 2
 ```
 
 ## 消息记录：两阶段落盘（可选，默认关闭）
@@ -236,7 +236,7 @@ python3 -m wechat.read_chat --name "显示名" [--wxid wxid_xxx] [--brief] [--ev
 ## 用法
 
 ```bash
-cd ~/st/cua
+cd ~/Documents/github/moon-cua-driver-tools
 python3 -m wechat.find_chat --name "精确的联系人名或群名"          # 寻人+打开+标题校验
 python3 -m wechat.find_chat --name "xxx" --evidence                # 保留临时截图证据
 python3 -m wechat.find_chat --name "xxx" --no-fast                 # 调试用：跳过快速路径，强制走搜索
