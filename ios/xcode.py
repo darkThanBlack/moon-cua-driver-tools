@@ -5,9 +5,9 @@
 - stop() / run(): invoke_menu Product > Stop / Run，并轮询状态确认
 
 CLI：
-  python3 -m simulator.xcode status [--workspace SmartSales.xcworkspace]
-  python3 -m simulator.xcode run    [--timeout 180]
-  python3 -m simulator.xcode stop   [--timeout 20]
+  python3 -m ios.xcode status [--workspace SmartSales.xcworkspace]
+  python3 -m ios.xcode run    [--timeout 180]
+  python3 -m ios.xcode stop   [--timeout 20]
 """
 import argparse
 import json
@@ -100,7 +100,7 @@ def run(timeout=240.0):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="python3 -m simulator.xcode")
+    p = argparse.ArgumentParser(prog="python3 -m ios.xcode")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("status", "run", "stop"):
         sp = sub.add_parser(name)
