@@ -20,7 +20,7 @@ core/      通用层（与具体 App 无关）
   paths.py     运行时目录（环境变量可覆盖）
 wechat/    微信适配层
   find_chat.py 微信寻人：搜索→弹层 OCR→section 校验→点首行→标题校验
-  watch_messages.py 轮询通知中心数据库，输出并落盘新消息事件
+  watch_messages.py 轮询通知中心数据库，输出新消息事件（可选落盘）
   read_chat.py 读取当前已打开的聊天窗口并 OCR，解析消息与时间戳（不寻人）
   WATCH_PROMPT.md 给宿主机 agent 的监听/自动回复快捷启动提示词
 simulator/ iOS Simulator 手势与 Xcode 运行控制（cua-driver + OCR）
@@ -28,8 +28,8 @@ simulator/ iOS Simulator 手势与 Xcode 运行控制（cua-driver + OCR）
   xcode.py   Xcode 当前 workspace status/run/stop（invoke_menu Product > Run/Stop + 状态轮询）；CLI `python3 -m simulator.xcode status|run|stop`
 tools/     ocr.swift（macOS Vision OCR 源码）+ 本机编译产物 ocr（gitignore，首次运行自动编译）
 tmp/       仅历史遗留；默认临时目录已改为系统临时目录 $TMPDIR/cua（CUA_TMP_DIR 可覆盖）
-runs/      每次运行的 find_*.json / send_*.json（CUA_RUNS_DIR，已 gitignore）
-messages/  收到的消息事件记录（CUA_MESSAGES_DIR，已 gitignore）
+runs/      可选调试输出（仅设置 CUA_RUNS_DIR 时生成，默认不落盘；已 gitignore）
+messages/  可选消息/事件记录（仅设置 CUA_MESSAGES_DIR 时生成，默认不落盘；已 gitignore）
 ```
 
 > 为什么不是 `os/`：Python 里 `os` 是标准库，顶层包命名 `os` 会遮蔽标准库导致崩溃，故用 `core/`。
@@ -89,19 +89,22 @@ messages/  收到的消息事件记录（CUA_MESSAGES_DIR，已 gitignore）
 | 变量 | 默认值 | 用途 |
 |---|---|---|
 | `CUA_TMP_DIR` | 系统临时目录下的 `cua`（`$TMPDIR/cua`） | 临时目录：`find_chat` 的截图/OCR 暂存目录（`wechat_find_*`）、`read_chat` 截图目录（`wechat_read_*`）、`send_message` 发送前定位截图（`wechat_send_*`）；脚本用完即删 |
-| `CUA_RUNS_DIR` | `<repo>/runs` | 每次运行的元数据 JSON：`find_*.json` / `send_*.json` |
-| `CUA_MESSAGES_DIR` | `<repo>/messages` | 收到的消息记录：`events.jsonl`（最小事件）、`messages.jsonl` 与 `chats/<wxid>.jsonl`（OCR 后真实文本） |
+| `CUA_RUNS_DIR` | 未设置（不落盘） | 可选：每次运行的元数据 JSON：`find_*.json` / `read_*.json` / `send_*.json` |
+| `CUA_MESSAGES_DIR` | 未设置（不落盘） | 可选：监听事件 `events.jsonl`、消息 `messages.jsonl` 与 `chats/<wxid>.jsonl`（OCR 后文本）；发送内容不记录 |
 
-所有目录都支持 `~` 展开，不存在时自动创建；临时目录默认在系统临时目录下、不放在仓库内，脚本用完会立即删除；示例：
+所有目录都支持 `~` 展开；`CUA_TMP_DIR` 不存在时自动创建，脚本用完立即删除；`CUA_RUNS_DIR` / `CUA_MESSAGES_DIR` 只有显式设置时才创建并写入，默认不生成任何落盘文件。示例：
 
 ```bash
 export CUA_TMP_DIR="$HOME/.cache/cua/tmp"
+# 可选：需要保留调试/消息记录时再设置
 export CUA_RUNS_DIR="$HOME/.cache/cua/runs"
 export CUA_MESSAGES_DIR="$HOME/.local/share/cua/messages"
 cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 ```
 
-## 消息记录：两阶段落盘
+## 消息记录：两阶段落盘（可选，默认关闭）
+
+> 未设置 `CUA_MESSAGES_DIR` 时：`watch_messages` 只往 stdout 输出事件，`record_message` 直接返回 `written: 0`，不生成任何文件。
 
 ### 阶段 1：监听事件（只有 wxid + timestamp）
 
@@ -159,7 +162,7 @@ $CUA_MESSAGES_DIR/chats/<safe wxid>.jsonl        # 按 wxid 分文件
 - `record.data` 是二进制 plist，解 `req.body` 和 `req.usda`（`NSKeyedArchiver` plist，可取 `chatname` / `unique_id`）。
 - 启动时以当前 `MAX(rec_id)` 为基线，仅输出之后的新记录，避免回放历史消息；`--interval` 默认 2 秒（Monitor 下可调更短，3 秒以内即可）；`--merge-window` 默认 4.0 秒，同一批/连续事件会静默合并后一起输出，Monitor 合并成一次通知。
 - 有新事件才往 stdout 打印 JSON（无事件时静默，不产生 OCR/键鼠操作）；`--merge-window`（默认 4.0s）内的连续事件会积攒后一次性输出，Monitor 合成一次通知，供 agent 按同一 `wxid` 批处理。可用 Claude Code 的 `Monitor` 监听 stdout，每行事件会唤醒 agent；也可由 launchd 常驻。
-- 系统会清理通知记录（实测微信历史记录会整批消失），因此通知库只适合当**实时事件源**，不是历史存储；历史对话请依赖 `$CUA_MESSAGES_DIR` 落盘或聊天窗口 OCR。
+- 系统会清理通知记录（实测微信历史记录会整批消失），因此通知库只适合当**实时事件源**，不是历史存储；历史对话请依赖聊天窗口 OCR（或显式设置 `$CUA_MESSAGES_DIR` 落盘）。
 - 通知里拿不到显示名：`chatname` 是 wxid/群 id，需要白名单映射（wxid → 备注名/显示名）或 UI 反查；手动搜索框可以搜索 wxid，但 `find_chat` 的弹层匹配按首行显示名做，自动回复建议用映射后的显示名调用 `find_chat`。
 
 ### 自动回复参考链路（调试期）
@@ -207,7 +210,7 @@ python3 -m wechat.read_chat --name "显示名" [--wxid wxid_xxx] [--brief] [--ev
 - **右侧联系详情面板会吞掉第一次点击**：面板展开时第一次点输入框可能只是收起面板，文字未粘入、发送按钮置灰；发送前 OCR 定位「发送」能避免点错位置，但调试时要确认输入框确实聚焦。
 - **不要点击当前已选中的侧栏行**：`bring_to_front` 后再点当前聊天行会让聊天区进入空白无会话态，随后只能回退搜索且耗时暴涨；因此快速路径必须保留 `current_chat` 标题预检（标题裁剪 OCR 命中直接返回、不点击）。
 - **并行标题/侧栏 OCR 不划算**：两个 Vision 子进程会互相争抢，单次 OCR 变慢 40–70%，端到端 `current_chat` 反而变慢；保持串行。
-- **发送前临时截图清理**：曾把 `send_before_click.png` 留在 `runs/`，现已改为 OCR 完立即删除；临时/运行目录也可通过 `CUA_TMP_DIR` / `CUA_RUNS_DIR` 外置。
+- **发送前临时截图清理**：曾把 `send_before_click.png` 留在 `runs/`，现已改为 OCR 完立即删除；临时/运行目录也可通过 `CUA_TMP_DIR` / `CUA_RUNS_DIR` 外置（`CUA_RUNS_DIR` 默认不设置即不落盘）。
 - **通知正文可能只是占位**：`body` 有时是「你收到了一条消息」，不能假定一定含真实内容；`chatname` 是 wxid 不是备注名。
 
 ## 实测耗时（2026-12-24，脚本单步）

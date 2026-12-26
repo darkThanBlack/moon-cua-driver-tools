@@ -462,7 +462,8 @@ def main():
     out = json.dumps(res, ensure_ascii=False, indent=2)
     print(out)
     runs = paths.runs_dir()
-    (runs / f"find_{int(time.time()*1000)}.json").write_text(out, encoding="utf-8")
+    if runs is not None:
+        (runs / f"find_{int(time.time()*1000)}.json").write_text(out, encoding="utf-8")
     sys.exit(0 if res.get("ok") else 1)
 
 

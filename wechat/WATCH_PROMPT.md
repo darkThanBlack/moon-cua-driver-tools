@@ -66,8 +66,8 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
      cd ~/st/cua && python3 -m wechat.record_message \
        --wxid "wxid_xxx" --timestamp <事件 timestamp> --text "OCR 得到的真实消息文本"
      ```
-     它按 `wxid+timestamp` 幂等写入 `$CUA_MESSAGES_DIR/messages.jsonl` 与 `chats/<wxid>.jsonl`。
-   - 监听原始最小事件在 `$CUA_MESSAGES_DIR/events.jsonl`；发送内容目前不记录。
+     默认不落盘（未设置 `CUA_MESSAGES_DIR` 时 `record_message` 直接返回 `written: 0`）；只有显式设置 `CUA_MESSAGES_DIR` 才按 `wxid+timestamp` 幂等写入 `messages.jsonl` 与 `chats/<wxid>.jsonl`。
+   - 发送内容不记录；监听事件也只有设置 `CUA_MESSAGES_DIR` 时才写 `events.jsonl`。
 
 4. **生成回复**
    - 用 archive MCP 参考用户本人风格/历史（若可用）：
@@ -91,11 +91,11 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 - 每收到一条/一批事件，上下文都会增长。agent 必须主动控制，不要等用户提醒。
 - 工具输出保持最小：`read_chat` 用 `--brief`，不要把 `ocr_items`、完整 JSON、大段 OCR 或截图路径反复留在推理里；只保留本次新消息、必要旧历史和简短处理结论。
 - 跨事件的对话状态以本地落盘为准：
-  - 真实消息看 `$CUA_MESSAGES_DIR/messages.jsonl` / `chats/<wxid>.jsonl`；
+  - 默认无落盘，真实消息与背景以重新调用 `read_chat`（聊天窗口 OCR）为准；若显式设置了 `CUA_MESSAGES_DIR`，也可看 `messages.jsonl` / `chats/<wxid>.jsonl`；
   - 需要的背景重新调用 `read_chat`，不要依赖上下文里很久以前的 OCR；
 - 处理完每条/每批事件后，只保留一句简短结果（例如“已回复 wxid_xxx：文本”）；不要把对话历史全文复制到后续思考。
 - 若当前 harness 支持自动压缩/compact，不要等用户手动提醒：上下文明显增长时主动触发；压缩前确保未完成状态（待处理事件 timestamp、待发送文本、未完成步骤）已落盘或在本地可重建。
-- 若 harness 不支持主动压缩：用极简工具输出 + 本地文件按需重读来保持上下文近似恒定；必要时把当前状态摘要写入 `$CUA_MESSAGES_DIR/state.md` 再重启/继续。
+- 若 harness 不支持主动压缩：用极简工具输出 + 聊天窗口按需重读来保持上下文近似恒定；不要依赖本地状态文件（默认无落盘）。
 
 ## 5. 异常与人工控制
 
@@ -105,7 +105,7 @@ cd ~/st/cua && python3 -u -m wechat.watch_messages --interval 2
 - 临时目录禁止放在 `~/st/cua` 下：使用系统临时目录（`CUA_TMP_DIR="${TMPDIR:-/tmp}/cua"`，默认已是系统临时目录下的 `cua`）。
 - `find_chat` / `read_chat` / `send_message` 结束后立即清理本次临时截图与临时目录；不要留到后续步骤。
 - 仅在用户明确要求查看证据时才加 `--evidence`，展示完立即删除 `evidence_dir`。
-- 运行/消息目录可用 `CUA_RUNS_DIR` / `CUA_MESSAGES_DIR` 覆盖；不要把截图/日志提交进仓库。
+- `CUA_RUNS_DIR` / `CUA_MESSAGES_DIR` 均为可选项，默认不设置即不落盘；需要调试/留档时再显式设置；不要把截图/日志提交进仓库。
 - 不主动改写 archive，不修改微信内部数据库。
 
 ## 6. 参考文件

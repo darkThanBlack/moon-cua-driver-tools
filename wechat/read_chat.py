@@ -229,8 +229,9 @@ def main():
                                         "timestamps", "lines") if k in res}
     print(json.dumps(out, ensure_ascii=False, indent=2))
     runs = paths.runs_dir()
-    (runs / f"read_{int(time.time()*1000)}.json").write_text(
-        json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    if runs is not None:
+        (runs / f"read_{int(time.time()*1000)}.json").write_text(
+            json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
     sys.exit(0 if res.get("ok") else 1)
 
 

@@ -24,6 +24,8 @@ def record_message(wxid, timestamp, text):
     rec = {"wxid": wxid, "timestamp": ts, "text": text}
     line = json.dumps(rec, ensure_ascii=False)
     base = paths.messages_dir()
+    if base is None:
+        return {"ok": True, "written": 0, "skipped": "CUA_MESSAGES_DIR not set", "record": rec}
     chat_dir = base / "chats"
     chat_dir.mkdir(parents=True, exist_ok=True)
     targets = [base / "messages.jsonl", chat_dir / f"{paths.safe_chat_name(wxid)}.jsonl"]

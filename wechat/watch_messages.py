@@ -68,8 +68,11 @@ def _query_new(con, after_id):
 
 
 def _persist_event(ev):
-    """只追加最小事件（wxid + timestamp）到 events.jsonl；真实文本等 OCR 后再落盘。"""
-    p = paths.messages_dir() / "events.jsonl"
+    """可选：未设置 CUA_MESSAGES_DIR 时不落盘。"""
+    base = paths.messages_dir()
+    if base is None:
+        return
+    p = base / "events.jsonl"
     with p.open("a", encoding="utf-8") as f:
         f.write(json.dumps(ev, ensure_ascii=False) + "\n")
         f.flush()
