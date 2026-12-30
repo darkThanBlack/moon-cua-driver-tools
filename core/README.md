@@ -31,6 +31,7 @@ python3 -m core.away_guard [--interval 0.5] [--dry-run] \
   3. 对 `--kill-pid`、`--kill-pidfile` 文件里的 pid、`--kill-match`（`pgrep -f` 模式）匹配到的进程：SIGTERM，宽限 1s 后 SIGKILL
   4. 向 stdout 打印一行 `fired` JSON（含 `idle`、`lock` 耗时、`kill` 结果），退出
 - 一次性：触发一次即 `exit(0)`，不会重新 arm；启动时 stderr 打一行 `away armed ...`
+- `away.flag` 归本脚本管理：触发时写入，下一次启动（arm）时自动清掉上一次的残留
 - `--dry-run`：只检测并打印 `fired`，不锁屏 / 不写标记 / 不杀进程
 - 配合 `wechat.send_message --require-away`：点击「发送」前复核 `away.flag` 与「自身动作后是否有人动过键鼠」，不满足返回 `ok=false, error=away_check_failed:<reason>`
 

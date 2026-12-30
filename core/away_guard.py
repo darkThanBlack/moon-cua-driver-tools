@@ -255,6 +255,15 @@ def main():
     ap.add_argument("--flag-file", default=None)
     args = ap.parse_args()
 
+    # 新一轮 arm：清掉上一次触发留下的 away.flag（标记只属于上一轮，这里由脚本自己清理）
+    flag_file = Path(args.flag_file) if args.flag_file else flag_path()
+    try:
+        flag_file.unlink()
+    except FileNotFoundError:
+        pass
+    except Exception:
+        pass
+
     target = None
     menu_path = None
     if not args.dry_run:
