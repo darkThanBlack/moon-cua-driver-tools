@@ -15,12 +15,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core import clipboard, driver, ocr, paths  # noqa: E402
+from core import away_guard, clipboard, driver, ocr, paths  # noqa: E402
 from wechat import config  # noqa: E402
 from wechat.find_chat import find_chat  # noqa: E402
 
 
-def _send_message_impl(name, text, dry_run=False, evidence=False):
+def _send_message_impl(name, text, dry_run=False, evidence=False, require_away=False):
     started = time.time()
     result = {"ok": False, "target": name, "dry_run": bool(dry_run), "dispatched": False,
               "timings": {}}
@@ -116,6 +116,12 @@ def _send_message_impl(name, text, dry_run=False, evidence=False):
                     send_tmp.rmdir()
                 except Exception:
                     pass
+        if require_away:
+            away = away_guard.check_away()
+            result["away_check"] = away
+            if not away.get("ok"):
+                result["error"] = f"away_check_failed:{away.get('reason')}"
+                return result
         driver.click(pid, window_id, *send_pt, session, "foreground")
         result["send_point"] = list(send_pt)
         result["timings"]["click_send"] = round((time.time() - t) * 1000)
@@ -134,11 +140,12 @@ def _send_message_impl(name, text, dry_run=False, evidence=False):
 
 
 
-def send_message(name, text, dry_run=False, evidence=False):
+def send_message(name, text, dry_run=False, evidence=False, require_away=False):
     previous = driver.active_app()
     result = None
     try:
-        result = _send_message_impl(name, text, dry_run=dry_run, evidence=evidence)
+        result = _send_message_impl(name, text, dry_run=dry_run, evidence=evidence,
+                                    require_away=require_away)
         return result
     finally:
         if previous is None:
@@ -159,8 +166,11 @@ def main():
     ap.add_argument("--text", required=True)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--evidence", action="store_true")
+    ap.add_argument("--require-away", action="store_true",
+                    help="点击发送前复核离场状态（away.flag / 上次 cua-driver 动作后有人动过键鼠则放弃发送）")
     args = ap.parse_args()
-    res = send_message(args.name, args.text, dry_run=args.dry_run, evidence=args.evidence)
+    res = send_message(args.name, args.text, dry_run=args.dry_run, evidence=args.evidence,
+                       require_away=args.require_away)
     out = json.dumps(res, ensure_ascii=False, indent=2)
     print(out)
     runs = paths.runs_dir()

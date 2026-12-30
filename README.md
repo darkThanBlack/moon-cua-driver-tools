@@ -10,7 +10,7 @@
 | 微信监听 · 运行时 prompt | [`wechat/WATCH_PROMPT.md`](wechat/WATCH_PROMPT.md) | 基础能力与用法；角色文档 [`WATCH_ROLE_SERVER.md`](wechat/WATCH_ROLE_SERVER.md)（服务器小号高权限）、[`WATCH_ROLE_LOCAL.md`](wechat/WATCH_ROLE_LOCAL.md)（本机长期未处理接管） |
 | iOS 开发 · 驱动/视觉路径 | [`ios/README.md`](ios/README.md) | `ios.sim`（模拟器截图 + OCR + 手势）、`ios.xcode`（cua-driver/AX：status / run / stop） |
 | iOS 开发 · AppleScript 直连路径 | [`applescript/README.md`](applescript/README.md) | `applescript/xcode/*.applescript`（workspace / scheme / destination / build / run / stop） |
-| 通用层 | `core/`（无对外 CLI） | cua-driver 封装、OCR、剪贴板、运行时目录 |
+| 通用层 | [`core/README.md`](core/README.md) | cua-driver 封装、OCR、剪贴板、运行时目录、`core.away_guard`（离场守卫：物理键鼠输入即锁屏并中止） |
 | OCR 工具 | `tools/ocr.swift` | macOS Vision OCR 源码；编译产物 `tools/ocr` 不入库，首次运行自动编译 |
 
 **文档分工**：各模块 `README.md` 是**参考手册**（命令、参数、输出字段、错误码）；`wechat/WATCH_*.md` 是**运行时 prompt**（真正开启监听时交给 agent 的执行规则与角色设定），两者不重复。

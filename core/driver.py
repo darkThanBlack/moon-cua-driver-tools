@@ -19,11 +19,23 @@ def _bin():
     return shutil.which("cua-driver") or os.path.expanduser("~/.local/bin/cua-driver")
 
 
+def _mark_self_action():
+    """记录本进程最后一次 cua-driver 调用的结束时间（away_guard 用来区分自身合成输入与物理输入）。"""
+    try:
+        from core import paths
+        (paths.tmp_dir() / "self_action.ts").write_text(str(time.time()))
+    except Exception:
+        pass
+
+
 def call(tool, args=None, timeout=30):
     payload = dict(args or {})
     cmd = [_bin(), "call", tool, json.dumps(payload, ensure_ascii=False)]
     t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    finally:
+        _mark_self_action()
     elapsed_ms = round((time.time() - t0) * 1000)
     if p.returncode != 0:
         raise DriverError(f"{tool} exit {p.returncode}: {p.stderr.strip() or p.stdout.strip()}")

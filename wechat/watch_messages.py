@@ -3,6 +3,7 @@
 只做检测与打印；不操作界面、不发送消息。
 """
 import argparse
+import atexit
 import json
 import os
 import plistlib
@@ -87,7 +88,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--interval", type=float, default=2.0)
     ap.add_argument("--merge-window", type=float, default=4.0)
+    ap.add_argument("--pid-file", default=None,
+                    help="启动时写入自己的 pid（供 core.away_guard --kill-pidfile 读取）")
     args = ap.parse_args()
+
+    if args.pid_file:
+        pf = Path(args.pid_file)
+        pf.parent.mkdir(parents=True, exist_ok=True)
+        pf.write_text(str(os.getpid()))
+
+        def _cleanup_pidfile():
+            try:
+                if pf.exists() and pf.read_text().strip() == str(os.getpid()):
+                    pf.unlink()
+            except Exception:
+                pass
+
+        atexit.register(_cleanup_pidfile)
 
     con = None
     last_id = None

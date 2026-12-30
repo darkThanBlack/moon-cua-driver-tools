@@ -92,12 +92,13 @@ python3 -m wechat.read_chat --name "显示名" --wxid "wxid_xxx" --brief
 ## `wechat.send_message` — 发送消息
 
 ```bash
-python3 -m wechat.send_message --name "显示名" --text "内容" [--dry-run] [--evidence]
+python3 -m wechat.send_message --name "显示名" --text "内容" [--dry-run] [--evidence] [--require-away]
 ```
 
 流程：`find_chat` 打开并校验聊天 → 聚焦输入框并清空 → 粘贴文本 → 点击发送。
 
 - `--dry-run`：只清空并粘贴文本，**不点发送**，用来验证寻人和输入框
+- `--require-away`：点击「发送」前复核离场状态（`$CUA_TMP_DIR/away.flag` 不存在、且上次 `cua-driver` 调用之后没有他人键鼠输入）；不满足则放弃发送，返回 `ok=false`、`error=away_check_failed:<reason>`（`away_flag` / `recent_input`）。配合 `core.away_guard` 使用，默认不启用
 - **不验证发送结果、不重试**：是否发出、是否需要重发由 agent 看结果判断（避免脚本盲目重试造成重复发送）
 - 失败返回 `ok=false`；`error` 可能是 `find_chat_failed:<code>`、`main_window_unknown`、`window_not_ready`、`driver_error:...`
 - 成功返回 `ok=true`、`dry_run`、`dispatched`（真实发出为 `true`）、`send_point`、`main`、`find`、`front_before`、`restore`、`timings`、`total_ms`
@@ -110,11 +111,12 @@ python3 -m wechat.send_message --name "显示名" --text "内容" [--dry-run] [-
 常驻进程：轮询 macOS 通知中心数据库，只在有新微信通知时向 stdout 打印事件，无事件时静默。不操作界面、不发送消息。
 
 ```bash
-python3 -u -m wechat.watch_messages --interval 2 --merge-window 4
+python3 -u -m wechat.watch_messages --interval 2 --merge-window 4 [--pid-file PATH]
 ```
 
 - `--interval`：轮询间隔秒，默认 2 秒
 - `--merge-window`：连续事件的静默合并窗口，默认 4 秒（窗口内的多条事件一次性连续输出，便于 agent 按同一个 `wxid` 批处理）
+- `--pid-file`：启动时把自己的 pid 写入该文件（退出时清理），供 `core.away_guard --kill-pidfile` 读取
 - 启动时以当前最新通知为基线，不回放历史消息；stderr 第一行输出 `watch ready baseline=...`
 - 事件行（stdout，每行一个 JSON）：`{"wxid":"wxid_xxx","timestamp":1798104634.875}`
 
