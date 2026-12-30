@@ -145,7 +145,7 @@ def lock_screen(path=None, target=None):
     cur_target = target
     for _ in range(2):
         tgt = cur_target or resolve_lock_target()
-        cur_target = tgt
+        cur_target = None  # 首轮失败（如目标窗口已关闭）后重新解析
         if not tgt:
             tried.append("no_window_target")
             continue

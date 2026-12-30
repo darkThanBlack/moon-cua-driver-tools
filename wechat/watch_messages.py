@@ -105,6 +105,9 @@ def main():
                 pass
 
         atexit.register(_cleanup_pidfile)
+        # SIGTERM（如 away_guard 触发）也要走正常退出，让 atexit 清掉 pidfile
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
     con = None
     last_id = None
